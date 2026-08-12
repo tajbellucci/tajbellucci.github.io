@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Taj M. Magsi — Project Manager, IT/Digital Transformation | Vistas Global</title>
+<style>
+  :root {
+    --bg: #0A0A0A;
+    --surface: #111111;
+    --body: #E5E5E5;
+    --secondary: rgba(229,229,229,0.6);
+    --white: #FFFFFF;
+    --radius: 8px;
+    --accent: #4A9EFF;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--body);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-size: 16px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  .container { max-width: 860px; margin: 0 auto; padding: 0 24px; }
+  section { padding: 120px 0; }
+  @media (max-width: 768px) { section { padding: 80px 0; } }
+
+  .hero {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 80px 0;
+  }
+
+  .hero-label {
+    font-size: 13px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--secondary);
+    margin-bottom: 20px;
+  }
+
+  .hero h1 {
+    color: var(--white);
+    font-size: clamp(42px, 7vw, 72px);
+    letter-spacing: -0.02em;
+    line-height: 1.05;
+    margin-bottom: 28px;
+  }
+
+  .hero-sub {
+    font-size: 18px;
+    color: var(--secondary);
+    max-width: 560px;
+    line-height: 1.6;
+    margin-bottom: 36px;
+  }
+
+  .hero-cta {
+    display: inline-block;
+    background: var(--accent);
+    color: var(--white);
+    padding: 16px 32px;
+    border-radius: var(--radius);
+    font-weight: 600;
+    font-size: 15px;
+    transition: opacity 200ms ease;
+  }
+
+  .hero-cta:hover { opacity: 0.85; text-decoration: none; }
+
+  .section-label {
+    font-size: 12px;
+    letter-spacing: 2.5px;
+    text-transform: uppercase;
+    color: var(--secondary);
+    margin-bottom: 48px;
+  }
+
+  .case-studies { display: flex; flex-direction: column; gap: 32px; }
+
+  .case-card {
+    background: var(--surface);
+    border-radius: var(--radius);
+    padding: 36px 40px;
+    border: 1px solid rgba(229,229,229,0.06);
+    transition: border-color 200ms ease;
+  }
+
+  .case-card:hover { border-color: rgba(74,158,255,0.3); }
+
+  .case-tag {
+    font-size: 12px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 12px;
+  }
+
+  .case-card h3 {
+    color: var(--white);
+    font-size: 22px;
+    letter-spacing: -0.3px;
+    margin-bottom: 12px;
+  }
+
+  .case-card p { color: var(--body); margin-bottom: 16px; }
+  .case-stack { font-size: 13px; color: var(--secondary); margin-bottom: 16px; }
+  .case-link { font-size: 14px; font-weight: 600; }
+
+  .skills-section {
+    border-top: 1px solid rgba(229,229,229,0.08);
+    padding: 80px 0;
+  }
+
+  .skills-list { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 32px; }
+
+  .skill-chip {
+    background: var(--surface);
+    border: 1px solid rgba(229,229,229,0.1);
+    border-radius: var(--radius);
+    padding: 8px 16px;
+    font-size: 14px;
+    color: var(--body);
+  }
+
+  .contact-section {
+    border-top: 1px solid rgba(229,229,229,0.08);
+    padding: 80px 0 120px;
+    text-align: center;
+  }
+
+  .contact-section h2 {
+    color: var(--white);
+    font-size: 36px;
+    letter-spacing: -0.5px;
+    margin-bottom: 16px;
+  }
+
+  .contact-section p {
+    color: var(--secondary);
+    margin-bottom: 32px;
+    max-width: 400px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .contact-links { display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; }
+
+  .contact-btn {
+    display: inline-block;
+    border: 1px solid rgba(229,229,229,0.2);
+    border-radius: var(--radius);
+    padding: 14px 28px;
+    color: var(--body);
+    font-size: 14px;
+    transition: border-color 200ms ease, color 200ms ease;
+  }
+
+  .contact-btn:hover { border-color: var(--accent); color: var(--white); text-decoration: none; }
+
+  .reveal {
+    opacity: 0;
+    transform: translateY(30px);
+    transition: opacity 0.6s ease-out, transform 0.6s ease-out;
+  }
+
+  .reveal.visible { opacity: 1; transform: translateY(0); }
+  .reveal:nth-child(2) { transition-delay: 80ms; }
+  .reveal:nth-child(3) { transition-delay: 160ms; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .reveal { opacity: 1; transform: none; transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="container">
+    <div class="hero-label">Project Manager, IT/Digital Transformation — Vistas Global | Application Portfolio</div>
+    <h1>End-to-end digital delivery across three concurrent platforms</h1>
+    <p class="hero-sub">Four years coordinating simultaneous digital projects for a globally affiliated health organization — from product design through cross-functional team management, international stakeholder reporting, and live deployment.</p>
+    <a href="#work" class="hero-cta">See Selected Work</a>
+  </div>
+</section>
+
+<!-- CASE STUDIES -->
+<section id="work">
+  <div class="container">
+    <div class="section-label">Selected Work</div>
+    <div class="case-studies">
+
+      <div class="case-card reveal">
+        <div class="case-tag">End-to-End Digital Delivery · International Stakeholders · Global Distribution</div>
+        <h3>123CBT.online — WPA Multilingual Learning Platform</h3>
+        <p><strong>Scope:</strong> The World Psychiatric Association needed a multilingual digital learning platform for its 250,000+ member psychiatrists across 100+ countries, built with a small in-house team and no dedicated project management function.</p>
+        <p><strong>What was delivered:</strong> Managed the full project lifecycle from requirements gathering through content production, quality assurance, multilingual localisation, and global rollout. Coordinated across WPA leadership, clinical reviewers, freelance developers, and content teams across multiple time zones. Maintained schedules, documentation, and executive reporting throughout.</p>
+        <p><strong>Outcome:</strong> Live platform used by psychiatrists across 100+ countries. One output from the related animated series was evaluated in a Cambridge University Press feasibility study. Demonstrates the full PM remit this role requires: cross-functional coordination, international stakeholder management, and end-to-end delivery ownership.</p>
+        <div class="case-stack">Project planning and execution · International stakeholder management · Cross-functional coordination · Executive reporting · Risk management · Global digital rollout</div>
+        <a href="https://123cbt.online" class="case-link">Visit 123CBT.online →</a>
+      </div>
+
+      <div class="case-card reveal">
+        <div class="case-tag">Concurrent Product Delivery · Vendor Management · Cross-Functional Teams</div>
+        <h3>Three Concurrent Digital Products — PACT Digital Delivery Programme</h3>
+        <p><strong>Scope:</strong> PACT needed to deliver three digital products simultaneously: 123CBT.online (multilingual web platform), eGuru4life (Android application), and KhushiorKhatoon.com (therapy web platform) — with overlapping timelines, shared resources, and no dedicated PM infrastructure.</p>
+        <p><strong>What was delivered:</strong> Coordinated parallel delivery across all three products, managing cross-functional dependencies, freelancer oversight, design review cycles, and milestone tracking. Maintained separate delivery cadences for each workstream while flagging cross-workstream risks. Produced progress documentation and status updates for senior leadership throughout.</p>
+        <p><strong>Outcome:</strong> All three platforms delivered. Risk management and dependency tracking maintained across concurrent workstreams over a 4-year engagement. This is the core PM skill set this role requires: managing multiple digital projects in parallel without losing track of any one.</p>
+        <div class="case-stack">Multi-project coordination · Risk and dependency management · Freelancer and vendor oversight · Timeline and budget tracking · Documentation and QA · Stakeholder reporting</div>
+      </div>
+
+      <div class="case-card reveal">
+        <div class="case-tag">AI Platform Delivery · Product-to-Clinical Coordination · End-to-End Ownership</div>
+        <h3>Aiza AI (DilKiBaat) — AI-Powered Behavioral Health Platform</h3>
+        <p><strong>Scope:</strong> Deliver an AI-first behavioral health platform from concept through live deployment, coordinating product, development, and clinical stakeholders with no prior infrastructure.</p>
+        <p><strong>What was delivered:</strong> Led end-to-end delivery across two concurrent product layers (WhatsApp agent and web platform). Coordinated psychiatrists, psychologists, UX designers, and software developers from planning through live deployment. Managed project milestones, resolved cross-functional blockers, and maintained delivery cadence through to launch. Secured incubation at National Incubation Center Karachi.</p>
+        <p><strong>Outcome:</strong> Platform deployed live with 1,000+ user interactions. Demonstrates PM ownership across the full product-engineering-clinical triangle this IT/Digital Transformation role demands.</p>
+        <div class="case-stack">End-to-end product delivery · Cross-functional coordination · AI platform deployment · Clinical stakeholder management · Agile iterative delivery · NIC incubation</div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- SKILLS -->
+<div class="skills-section">
+  <div class="container">
+    <div class="section-label">Skills</div>
+    <div class="skills-list">
+      <span class="skill-chip">Project planning and execution</span>
+      <span class="skill-chip">End-to-end digital delivery</span>
+      <span class="skill-chip">Cross-functional team coordination</span>
+      <span class="skill-chip">International stakeholder management</span>
+      <span class="skill-chip">Risk and dependency management</span>
+      <span class="skill-chip">Executive reporting</span>
+      <span class="skill-chip">Timeline and budget tracking</span>
+      <span class="skill-chip">Vendor and freelancer oversight</span>
+      <span class="skill-chip">Digital transformation</span>
+      <span class="skill-chip">Agile iterative delivery</span>
+      <span class="skill-chip">AI platform delivery</span>
+      <span class="skill-chip">McKinsey structured problem-solving</span>
+    </div>
+  </div>
+</div>
+
+<!-- CONTACT -->
+<div class="contact-section">
+  <div class="container">
+    <h2>Let's talk</h2>
+    <p>Available immediately. Full project record and delivery timelines available on request.</p>
+    <div class="contact-links">
+      <a href="mailto:tajmagsi2017@gmail.com" class="contact-btn">tajmagsi2017@gmail.com</a>
+      <a href="https://www.linkedin.com/in/tajmagsi" class="contact-btn">LinkedIn</a>
+    </div>
+  </div>
+</div>
+
+<script>
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('visible'); });
+  }, { threshold: 0.2 });
+  document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+</script>
+
+</body>
+</html>
