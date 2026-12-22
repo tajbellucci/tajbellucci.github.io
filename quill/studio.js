@@ -20,7 +20,7 @@ const loader=o=>x=>{if(x<1)o(`Getting the listening engine ready, ${Math.round(x
 const fail=m=>m('The voice engine did not start. Check your internet and try again.');
 const cls=s=>s>=80?'w3':s>=50?'w2':'w1';
 
-const MODES=[['quick','One question','Answer once, get a full examiner report','pink'],['mock','Full speaking mock','Parts 1, 2 and 3, about 14 minutes','coral'],['read','Read aloud','Clear words, pace, pauses and tone','aqua'],['duel','Sound duels','Vest or west? Prove it','sun']];
+const MODES=[['quick','One question','Answer once, get a full report','pink'],['mock','Full speaking mock','Parts 1, 2 and 3, about 14 minutes','coral'],['read','Read aloud','Clear words, pace, pauses and tone','aqua'],['duel','Sound duels','Vest or west? Prove it','sun']];
 $('modes').innerHTML=MODES.map(([k,t,s,c])=>`<button class="tile ${c}" data-m="${k}" type="button"><h3>${t}</h3>${s}</button>`).join('');
 $('modes').onclick=e=>{const k=e.target.closest('button')?.dataset.m;if(k){R?.stop();slot=null;open_(k)}};
 let ri=ls.get('ri',0),di=0;

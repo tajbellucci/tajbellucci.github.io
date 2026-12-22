@@ -66,30 +66,53 @@ $('ideas').innerHTML=IDEAS.map(i=>`<button type="button">${esc(i)}</button>`).jo
 const bub=(c,t)=>{const d=document.createElement('div');d.className=c;d.textContent=t;$('chat').append(d);return d};
 
 /* ---- Free on-device Ask: no key, no server. Runs a small open model in the browser. ---- */
-const DISCLAIMER='Practice only. Quill is for daily IELTS practice. It is not a mock test and not a familiarisation test. For full mock tests use official sources such as the British Council and IDP. Explanations follow IELTS Advantage (Chris Pell) methods.';
-const PROFILE_CTX='Learner: Taj Muhammad, based in Karachi. Target band 7.5 (stretch 8). IELTS Academic test date 22 January 2027. Practising for 5+ hours a day. Coach him in IELTS Academic only. Give short, clear explanations with few hints so he is challenged. Never write passages or test questions. Explanations use IELTS Advantage (Chris Pell) methods only.';
+const DISCLAIMER='Quill is for daily practice only. It is not a mock test, and its scores are estimates. For full mock tests and to get familiar with the real test, use the British Council, IDP or your test centre.';
+const askCtx=()=>{const p=P(),l=p.test?gap(iso(),p.test):null,m=openM().slice(0,4).map(m=>`${m.skill} ${TYPES[m.type]}`).join(', ');return 'You are Quill, a friendly IELTS Academic practice coach. Answer in simple English, under 90 words. Be specific and give one small next step. Never invent test passages. If you are not sure, say so.'+(p.target?` The learner wants band ${p.target}.`:'')+(p.weak?` Hardest skill: ${p.weak}.`:'')+(l!=null&&l>=0?` The test is in ${l} days.`:'')+(m?` Recent mistakes: ${m}.`:'')+` Next tasks today: ${plan().filter(x=>!x.ok).slice(0,3).map(x=>x.t).join(', ')||'all done'}.`};
 {const d=document.createElement('p');d.className='small';d.id='pracNote';d.textContent=DISCLAIMER;$('cForm').insertAdjacentElement('beforebegin',d)}
 let localGen=null,localLoading=null;
 async function loadLocal(onStatus){
   if(localGen)return localGen;
   if(!localLoading)localLoading=(async()=>{
-    onStatus&&onStatus('Downloading the free on-device model once (about 400 MB). Keep this page open.');
+    onStatus&&onStatus('Downloading the free on-device model once (about 800 MB). Keep this page open.');
     const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1');
     localGen=await T.pipeline('text-generation','onnx-community/Qwen2.5-0.5B-Instruct',{dtype:'q4',progress_callback:p=>{if(p.status==='progress'&&onStatus)onStatus('Downloading model: '+Math.round(p.progress||0)+'%')}});
     return localGen;
   })();
   return localLoading;
 }
-async function localAsk(q,b){
+/* Checked answers first: instant, offline, no download. */
+const NOTES=[
+[/not given|yes.{0,6}no|true.{0,8}false/i,'Yes (or True): the text says the same thing as the statement.\nNo (or False): the text says the opposite.\nNot Given: the text does not say, so you cannot prove it either way.\n\nExample. Text: “The museum opened in 1990.”\n“It opened in 1990.” Yes.\n“It opened in 1985.” No.\n“It is the most visited museum.” Not Given.\n\nUse only the text, never your own knowledge.','yng'],
+[/heading/i,'Read the paragraph first and say its main idea in your own words. Then look at the headings. A heading that matches only one detail is a trap. Do the easy paragraphs first and cross out used headings.','sense'],
+[/opinion|position|thesis/i,'Say it in the introduction, support it in each main paragraph, and repeat it in the conclusion.\n\nPattern: “I believe that X, because A and B.”\nExample: “I believe that cities should limit cars, because this cuts pollution and makes streets safer.”\n\nIf the question asks for your opinion, do not hide it until the end.','essay'],
+[/stress|nervous|anxi|worr|scared|afraid|panic|tired|give up/i,'That feeling is common before a test, and it does not mean you are not ready. Take a few slow breaths. Then do one small task, not the whole plan. If the worry stays or affects your sleep or daily life, please talk to someone you trust or a doctor.'],
+[/task 1|\bchart|\bgraph|\btable|diagram|\bmaps?\b|process/i,'Task 1 Academic: write at least 150 words in about 20 minutes.\n1. Rewrite the question in your own words.\n2. Overview: the two biggest features, with no exact numbers.\n3. Two detail paragraphs with key numbers and comparisons.\nDo not give reasons or opinions. The overview matters most.','data'],
+[/task 2|essay|introduction|conclusion|paragraph/i,'Task 2: write at least 250 words in about 40 minutes. It counts for twice as much as Task 1.\n1. Introduction: rewrite the question and give your answer.\n2. Two main paragraphs: one idea each, explained, with an example.\n3. Conclusion: repeat your answer in new words.\nPlan for 5 minutes and check for 3.','essay'],
+[/part 2|cue card|long turn/i,'You get 1 minute to prepare and speak for up to 2 minutes. Write 4 or 5 key words, not sentences. Cover each point on the card, then add a story: when, where, what happened, how you felt. If you finish early, talk about the past or the future of the topic.','speak'],
+[/part 3/i,'Part 3 asks for bigger ideas. Give your answer, explain why, add an example, then compare or show the other side. Three to five sentences is a good length.','speak'],
+[/speak|fluen|pronun|accent|filler|hesitat/i,'Answer first, then give a reason, then an example. Speak at a steady pace and stress the main words. You do not need a British or American accent. You need to be easy to understand. Do not learn answers by heart.','speak'],
+[/listen|spelling|section [1-4]/i,'Read the questions before the audio starts and guess the type of answer: a name, a number, a place. Expect a change of mind, such as “Monday, no, sorry, Tuesday.” Write only as many words as allowed, and check spelling. If you miss one, leave it and move to the next.','ears'],
+[/\btim(e|ing)\b|slow|finish|\blate\b/i,'Reading has 60 minutes for 40 questions, with no extra time to copy answers on paper. Aim for about 20 minutes a passage. If a question takes more than a minute and a half, guess, mark it and move on. A blank always scores zero.','sense'],
+[/vocab|synonym|word choice|paraphras/i,'Learn words in groups with their partners, such as “heavy traffic”, not alone. Rewrite one sentence a day in two new ways. Use a word only when you are sure of it. A natural simple word beats a wrong rare one.','para'],
+[/grammar|tense|article|comma/i,'Look for your three most common slips and check only those: articles (a, the), verb endings (he works), and plurals (many cars). Mix short and long sentences. Many sentences with no errors score better than a few complex ones that break.','gram'],
+[/\bbands?\b|\bscor|criteria|7\.5|\bpass\b/i,'Your overall band is the average of the four skills, rounded to the nearest half. Writing and Speaking each have four equal parts. Speaking: fluency, vocabulary, grammar, pronunciation. Writing: answering the task, organisation, vocabulary, grammar. Your lowest skill is often the fastest way to raise the average.'],
+[/mock|full test|familiar|official|real test/i,'Quill is for daily practice, not mock tests. Take full mock tests on official sites: British Council, IDP or IELTS.org. Then come back, mark your answers here, and your mistakes become lessons.'],
+[/\bread(ing)?\b|\bscan|\bskim|passage|keyword/i,'Skim the passage and give each paragraph a short title. Use the question to find the place, then read that part closely. A shared word shows you where to look. It does not prove the answer. Match the meaning.','sense'],
+[/hello|^hi\b|salam|who are you/i,'Hello, I am Quill. Ask me about any part of IELTS Academic, or ask what to do right now.']];
+const nextUp=()=>{const o=openM(),k={};o.forEach(m=>k[m.type]=(k[m.type]||0)+1);const w=Object.entries(k).sort((a,b)=>b[1]-a[1])[0];let t;if(crashOn()){const n=TK.find(x=>!cd()[x[0]]);t=n?`Your next task is “${n[1]}”. It takes about ${n[2]} minutes.`:'You finished every task for today. Rest now.'}else{const n=plan().find(x=>!x.ok);t=n?`Your next task is “${n.t}”.`:'You finished your plan for today. Rest now.'}const p=P(),l=p.test?gap(iso(),p.test):null;return t+(l!=null&&l>=0?` Your test is in ${l} days.`:'')+(w?` Your biggest weak area is ${TYPES[w[0]]} (${w[1]} open).`:'')};
+function localAsk(q,b){
+  if(/right now|what (should|do) i do|next task|where.*start|my plan|weak/i.test(q)){b.textContent=nextUp();const a=document.createElement('button');a.type='button';a.className='go';a.textContent='Take me there';a.onclick=()=>location.hash=/weak/i.test(q)?'log':'today';b.append(document.createElement('br'),a);return}
+  const n=NOTES.find(x=>x[0].test(q));
+  if(n){const open=n[2]?openM().filter(m=>AREA[m.type]?.[1]===n[2]).length:0;b.style.whiteSpace='pre-line';b.textContent=n[1]+(open?`\n\nYou have ${open} open mistake${open>1?'s':''} in this area. Fix them in Mistakes.`:'');return}
+  b.textContent=localGen?'':'I do not have a checked answer for that. A free AI helper can try. It is a one-time download of about 800 MB, so use Wi-Fi. It is slow on some phones and can be wrong.';
+  if(localGen)return aiAsk(q,b);const a=document.createElement('button');a.type='button';a.textContent='Download the AI helper';a.onclick=()=>aiAsk(q,b);b.append(document.createElement('br'),a);
+}
+async function aiAsk(q,b){
   try{
-    b.textContent='Preparing the on-device model...';
-    const gen=await loadLocal(t=>b.textContent=t);
-    const msgs=[{role:'system',content:PROFILE_CTX+' '+DISCLAIMER},...turns.slice(-6),{role:'user',content:q}];
-    const out=await gen(msgs,{max_new_tokens:220,do_sample:false,return_full_text:false});
-    const txt=(out[0].generated_text.at?out[0].generated_text.at(-1).content:out[0].generated_text)||'';
-    b.textContent=txt.trim()||'No answer. Try again with a shorter question.';
-    turns.push({role:'assistant',content:b.textContent});
-  }catch(e){b.textContent='The on-device model could not load on this device. Check your connection once, then try again. '+DISCLAIMER}
+    b.textContent='Preparing the AI helper...';const gen=await loadLocal(t=>b.textContent=t);b.textContent='Thinking. This can take a minute or two.';
+    const out=await gen([{role:'system',content:askCtx()},{role:'user',content:q}],{max_new_tokens:180,do_sample:false,return_full_text:false}),g=out[0].generated_text,t=((g.at&&typeof g!=='string'?g.at(-1).content:g)||'').trim();
+    b.textContent=t?t+'\n\nThis came from a small AI model and may be wrong. Check it with a teacher or an official source.':'No answer. Try a shorter question.';b.style.whiteSpace='pre-line';
+  }catch(e){console.error(e);localLoading=null;b.textContent='The AI helper could not load on this phone. My checked answers still work. Try asking about reading, listening, essays or speaking.'}
 }
 
 $('cForm').onsubmit=async e=>{e.preventDefault();const q=$('cIn').value.trim();if(!q||ctl)return;$('cIn').value='';bub('me',q);const b=bub('ai','Thinking...');if(!sample){await localAsk(q,b);return}

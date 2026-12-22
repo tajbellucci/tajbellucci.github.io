@@ -90,7 +90,7 @@ nav a[aria-current]{background:#ffcb2e;color:#2f2000}
 #say{font-size:clamp(22px,5.4vw,30px);line-height:1.4;font-weight:600;white-space:pre-line}#say span{border-radius:8px;padding:0 .12em;cursor:pointer}.w3{background:var(--okbg);color:var(--ok)}.w2{background:#ffcb2e;color:#2f2000}.w1{background:var(--nobg);color:var(--no);text-decoration:underline wavy}
 .big{font-size:clamp(64px,17vw,108px);line-height:.9}.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px}.stat div{background:var(--bg);border-radius:16px;padding:12px}.stat b{display:block;font-size:26px}
 </style>
-<div id="v-speak" hidden><div class="wrap view"><section><h1>Speaking studio</h1><p class="dim">You speak, and get a full examiner report. Your recording stays on this phone and deletes itself. Only the words go to Claude.</p>
+<div id="v-speak" hidden><div class="wrap view"><section><h1>Speaking studio</h1><p class="dim">Speak, and see how clear, steady and lively you sound. Your recording stays on this phone and deletes itself.</p>
  <div class="tiles" id="modes"></div></section>
  <section id="studio" class="box" hidden></section>
  <section><h2>Your speaking bands</h2><div id="talks"></div></section></div></div>
@@ -116,7 +116,7 @@ nav a[aria-current]{background:#ffcb2e;color:#2f2000}
  <details><summary>Add a mistake by hand</summary><form id="mForm" class="stack"><label for="mSkill">Skill <select id="mSkill"><option>Reading</option><option>Listening</option><option>Writing</option><option>Speaking</option></select></label><label for="mType">Type <select id="mType"></select></label><label for="mSrc">Where <input id="mSrc" placeholder="Test 3, Q14"></label><label for="mWhy">What happened <textarea id="mWhy" rows="2"></textarea></label><label for="mNext">Next time I will <textarea id="mNext" rows="2"></textarea></label><button class="go">Save mistake</button></form></details></section></div></div>
 
 <style>#chat{display:grid;gap:12px}#chat div{padding:14px 16px;border-radius:20px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:60ch}#chat .me{background:#ffcb2e;color:#2f2000;justify-self:end}#chat .ai{background:var(--soft)}#chat p{white-space:normal}</style>
-<div id="v-coach" hidden><div class="wrap view"><section><div class="row" style="flex-wrap:nowrap"><div id="coachQ" style="width:110px;flex:none"></div><div><h1>Ask Quill</h1><p class="dim">I know your scores and your open mistakes.</p></div></div><div id="chat" aria-live="polite"></div><div class="row" id="ideas"></div>
+<div id="v-coach" hidden><div class="wrap view"><section><div class="row" style="flex-wrap:nowrap"><div id="coachQ" style="width:110px;flex:none"></div><div><h1>Ask Quill</h1><p class="dim">I know your plan and your open mistakes.</p></div></div><div id="chat" aria-live="polite"></div><div class="row" id="ideas"></div>
  <form id="cForm" class="stack"><textarea id="cIn" rows="3" aria-label="Message to Quill" placeholder="Ask anything about IELTS"></textarea><label id="cWebL" hidden style="display:flex;align-items:center;gap:10px"><input id="cWeb" type="checkbox" style="width:24px;min-height:24px;accent-color:var(--blue)">Search IELTS Advantage for this</label><div class="row"><button class="go" id="cSend">Send</button><button id="cStop" type="button" hidden>Stop</button></div></form></section></div></div>
 
 <style>
