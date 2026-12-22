@@ -2,12 +2,15 @@
    Settings (Cloudflare dashboard, never in this file): DB (D1 database), GOOGLE_CLIENT_ID, ADMIN_EMAIL. */
 const FIRST_DAYS = 30;                       // free for every new account
 const REWARDS = [[10, 90], [2, 30]];         // [friends, extra free days], best one applies
-const DAY = 864e5, SESSION_DAYS = 180;
+const DAY = 864e5, SESSION_DAYS = 30, NEW_PER_HOUR = 60;   // new accounts per network per hour (a classroom shares one)
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT,name TEXT,first TEXT,picture TEXT,code TEXT UNIQUE,ref TEXT,joined INTEGER,seen INTEGER,country TEXT,device TEXT,installed INTEGER DEFAULT 0,lessons INTEGER DEFAULT 0,xp INTEGER DEFAULT 0,minutes INTEGER DEFAULT 0,streak INTEGER DEFAULT 0,active_days INTEGER DEFAULT 0,mistakes INTEGER DEFAULT 0,essays INTEGER DEFAULT 0,talks INTEGER DEFAULT 0,tests INTEGER DEFAULT 0,target REAL,weak TEXT,test_date TEXT,course INTEGER DEFAULT 0)`,
   `CREATE INDEX IF NOT EXISTS users_ref ON users(ref)`,
   `CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,user TEXT,expires INTEGER)`,
-  `CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user)`];
+  `CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user)`,
+  `CREATE TABLE IF NOT EXISTS signups(net TEXT,at INTEGER)`,
+  `CREATE INDEX IF NOT EXISTS signups_net ON signups(net,at)`,
+  `CREATE TABLE IF NOT EXISTS errors(at INTEGER,route TEXT,message TEXT)`];
 let made = null, keys = null, keysAt = 0;
 const json = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...h } });
 const go = (to, h = {}) => new Response(null, { status: 303, headers: { location: to, 'cache-control': 'no-store', ...h } });
@@ -15,6 +18,7 @@ const cookie = (r, n) => (r.headers.get('cookie') || '').split(/;\s*/).find(x =>
 const hex = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(x => x.toString(16).padStart(2, '0')).join('');
 const bytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const part = s => JSON.parse(new TextDecoder().decode(bytes(s)));
+const setCookie = s => `__Host-quill=${s}; Path=/; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`;
 const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(x => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('');
 const isCode = s => typeof s === 'string' && /^[a-z0-9]{6}$/.test(s);
 const num = (v, max) => Math.max(0, Math.min(max, Math.round(+v) || 0));
@@ -52,21 +56,31 @@ export async function onRequest({ request: r, env, params }) {
       if (!t || t !== cookie(r, 'g_csrf_token')) return go('/?signin=again');
       let c; try { c = await google(f.get('credential'), env.GOOGLE_CLIENT_ID) } catch { return go('/?signin=again') }
       const now = Date.now(), s = [...crypto.getRandomValues(new Uint8Array(32))].map(x => x.toString(16).padStart(2, '0')).join('');
+      if (!await db.prepare('SELECT 1 x FROM users WHERE id=?').bind(c.sub).first()) {
+        const net = (await hex('quill' + (r.headers.get('cf-connecting-ip') || ''))).slice(0, 24);
+        await db.prepare('DELETE FROM signups WHERE at<?').bind(now - 36e5).run();
+        if ((await db.prepare('SELECT COUNT(*) n FROM signups WHERE net=?').bind(net).first()).n >= NEW_PER_HOUR) return go('/?signin=busy');
+        await db.prepare('INSERT INTO signups VALUES(?,?)').bind(net, now).run();
+      }
       await db.batch([
         db.prepare('INSERT INTO users(id,email,name,first,picture,joined,seen,country) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET email=excluded.email,name=excluded.name,first=excluded.first,picture=excluded.picture,seen=excluded.seen').bind(c.sub, c.email, c.name || '', c.given_name || '', c.picture || '', now, now, r.cf?.country || ''),
         db.prepare('DELETE FROM sessions WHERE expires<?').bind(now),
         db.prepare('INSERT INTO sessions VALUES(?,?,?)').bind(await hex(s), c.sub, now + SESSION_DAYS * DAY)]);
-      return go('/#me', { 'set-cookie': `__Host-quill=${s}; Path=/; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax` });
+      return go('/#me', { 'set-cookie': setCookie(s) });
     }
 
     const sid = cookie(r, '__Host-quill'), hash = sid && await hex(sid);
-    const u = hash && await db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user WHERE s.hash=? AND s.expires>?').bind(hash, Date.now()).first();
+    const u = hash && await db.prepare('SELECT u.*,s.expires FROM sessions s JOIN users u ON u.id=s.user WHERE s.hash=? AND s.expires>?').bind(hash, Date.now()).first();
     if (post && r.headers.get('origin') !== url.origin) return json({ error: 'origin' }, 403);
     const out = { 'set-cookie': '__Host-quill=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax' };
     if (at === 'logout' && post) { if (hash) await db.prepare('DELETE FROM sessions WHERE hash=?').bind(hash).run(); return json({ in: false }, 200, out) }
     if (!u) return json({ in: false }, at === 'me' ? 200 : 401);
 
-    if (at === 'me' && !post) return json(await view(db, u, env));
+    if (at === 'me' && !post) {                // a session in use is renewed, an unused one ends
+      const h = {};
+      if (u.expires - Date.now() < SESSION_DAYS * DAY / 2) { await db.prepare('UPDATE sessions SET expires=? WHERE hash=?').bind(Date.now() + SESSION_DAYS * DAY, hash).run(); h['set-cookie'] = setCookie(sid) }
+      return json(await view(db, u, env), 200, h);
+    }
     if (at === 'me') {
       const b = await r.json().catch(() => ({})), now = Date.now();
       if (!u.code) {                          // keep the code already shared from this device, if nobody else has it
@@ -76,6 +90,7 @@ export async function onRequest({ request: r, env, params }) {
         // the inviter must have been here first, so two friends cannot invite each other
         await db.prepare('UPDATE users SET ref=? WHERE id=? AND EXISTS(SELECT 1 FROM users i WHERE i.code=? AND i.id<>? AND i.joined<?)').bind(b.ref, u.id, b.ref, u.id, u.joined).run();
       }
+      if (u.code && b.stats && now - u.seen < 2000 && u.lessons) return json(await view(db, u, env));   // too fast, skip the write
       const s = b.stats || {};
       await db.prepare(`UPDATE users SET seen=?,device=?,installed=MAX(installed,?),lessons=MAX(lessons,?),xp=MAX(xp,?),minutes=MAX(minutes,?),streak=?,active_days=MAX(active_days,?),mistakes=MAX(mistakes,?),essays=MAX(essays,?),talks=MAX(talks,?),tests=MAX(tests,?),target=?,weak=?,test_date=?,course=? WHERE id=?`)
         .bind(now, s.device === 'computer' ? 'computer' : 'phone', s.installed ? 1 : 0, num(s.lessons, 1e4), num(s.xp, 1e7), num(s.minutes, 1e6), num(s.streak, 5e3), num(s.active_days, 5e3), num(s.mistakes, 1e5), num(s.essays, 1e4), num(s.talks, 1e5), num(s.tests, 1e4), Math.min(9, Math.max(0, +s.target || 0)) || null, ['Reading', 'Listening', 'Writing', 'Speaking'].includes(s.weak) ? s.weak : null, /^\d{4}-\d\d-\d\d$/.test(s.test_date) ? s.test_date : null, num(s.course, 90), u.id).run();
@@ -85,8 +100,12 @@ export async function onRequest({ request: r, env, params }) {
     if (at === 'people' && !post) {
       if (!owner(u, env)) return json({ error: 'owner' }, 403);
       const { results } = await db.prepare(`SELECT u.*,(SELECT COUNT(*) FROM users f WHERE f.ref=u.code) invited,(SELECT COUNT(*) FROM users f WHERE f.ref=u.code AND f.lessons>0) friends,(SELECT i.name FROM users i WHERE i.code=u.ref) invited_by FROM users u ORDER BY joined DESC LIMIT 5000`).all();
-      return json({ people: results.map(({ id, ref, code, first, ...x }) => ({ ...x, until: x.joined + (FIRST_DAYS + reward(x.friends)) * DAY })) });
+      return json({ people: results.map(({ id, ref, code, first, expires, ...x }) => ({ ...x, until: x.joined + (FIRST_DAYS + reward(x.friends)) * DAY })), errors: (await db.prepare('SELECT COUNT(*) n FROM errors WHERE at>?').bind(Date.now() - 7 * DAY).first()).n });
     }
     return json({ error: 'not found' }, 404);
-  } catch (e) { console.error(e); return at === 'login' ? go('/?signin=again') : json({ error: 'server' }, 500) }
+  } catch (e) {
+    console.error(e);
+    try { await db.batch([db.prepare('INSERT INTO errors VALUES(?,?,?)').bind(Date.now(), at.slice(0, 40), String(e?.message || e).slice(0, 300)), db.prepare('DELETE FROM errors WHERE at<?').bind(Date.now() - 30 * DAY)]) } catch { }
+    return at === 'login' ? go('/?signin=again') : json({ error: 'server' }, 500);
+  }
 }

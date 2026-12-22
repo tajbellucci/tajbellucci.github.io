@@ -37,4 +37,4 @@ addEventListener('DOMContentLoaded',async()=>{draw();LISTEN.push(c=>{if(me.in&&[
   E('wipe').addEventListener('click',()=>{if(E('wipe').dataset.sure==='1'){try{localStorage.removeItem('quill:from')}catch{}fresh();if(me.in)api('logout',{}).catch(()=>{})}},true);
   const old=window.welcome;window.welcome=()=>{old();dress()};
   if(location.hostname.endsWith('github.io'))return;
-  try{client=(await api('config')).client}catch{}if(!client)return;try{me=await api('me')}catch{}draw();dress();if(me.in)sync();if(again)toast('Google sign-in did not finish. Please try again.')})}
+  try{client=(await api('config')).client}catch{}if(!client)return;try{me=await api('me')}catch{}draw();dress();if(me.in)sync();if(again)toast(again==='busy'?'Too many new accounts from this network. Try again in an hour.':'Google sign-in did not finish. Please try again.')})}
