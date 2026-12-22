@@ -4,11 +4,11 @@ const DESK=matchMedia('(min-width:1000px)'),TOOLS={write:['Write','practise'],te
 $('tabs').innerHTML=`<a class="brand" href="#today">${quill('happy','none','')}<span class="num">Quill</span></a>`+Object.entries(TABS).map(([k,n])=>`<a href="#${k}" data-v="${k}">${ic(k==='log'?'practise':k)}${n}</a>`).join('')+'<p class="tl">Practice tools</p>'+Object.entries(TOOLS).map(([k,[n,i]])=>`<a class="tl" href="#${k}" data-v="${k}">${ic(i)}${n}</a>`).join('');
 DESK.addEventListener('change',()=>show());
 function show(){const h=location.hash.slice(1),v=VIEWS.includes(h)?h:'today';if(v!=='speak'){R?.stop();dropVoice()};for(const x of VIEWS)$('v-'+x).hidden=x!==v;const t=DESK.matches&&TOOLS[v]?v:UP[v]??v;document.querySelectorAll('nav a').forEach(a=>a.dataset.v===t?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));scrollTo(0,0)}
-addEventListener('hashchange',show);$('toCoach').onclick=()=>location.hash='coach';
+addEventListener('hashchange',show);$('spk1').onclick=e=>{const k=e.target.dataset.sp;if(k){slot=null;location.hash='speak';setTimeout(()=>open_(k),60)}};$('toCoach').onclick=()=>location.hash='coach';
 let raf=0;const dirty=new Set();function draw(){raf=0;const c=k=>dirty.has(k);if(c('days')||c('profile')||c('lessons'))drawPath();drawToday();drawTop();if(c('profile')||c('days')||c('talks')||c('mocks')||c('essays')||c('tests')||c('mistakes'))drawMe();if(c('profile')){drawSet();$('coachQ').innerHTML=quill('happy')}if(c('mistakes'))drawLog();drawRem();tellSW();if(c('tests'))drawScores();if(c('essays'))drawEssays();if(c('talks')||c('mocks'))drawTalks();dirty.clear()}
 LISTEN.push(c=>{dirty.add(c);raf||=setTimeout(draw,30)});
-document.querySelectorAll('[data-keep]').forEach(e=>{e.value=ls.get('f:'+e.id,'');e.addEventListener('input',()=>ls.set('f:'+e.id,e.value))});if(!$('wqText').value)$('wqText').value=QS[$('wq').value]?.[1]||'';
-show();drawStage();words();drawP();drawSkill();COLS.forEach(c=>dirty.add(c));draw();tick();setInterval(tick,1000);let td=iso();setInterval(()=>{if(iso()!==td){td=iso();changed('days')}},30000);
+document.querySelectorAll('[data-keep]').forEach(e=>{e.value=ls.get('f:'+e.id,'');e.addEventListener('input',()=>ls.set('f:'+e.id,e.value))});
+show();drawWrite();drawSkill();COLS.forEach(c=>dirty.add(c));draw();tick();setInterval(tick,1000);let td=iso();setInterval(()=>{if(iso()!==td){td=iso();changed('days')}},30000);
 const use=async n=>{try{return await window.claude?.use(n)??null}catch{return null}};
 function begin(){ready=true;say('');if(!P().name)welcome()}
 (async()=>{const late=setTimeout(()=>{if(!ready)say('Your saved work is slow to load. Please wait a moment.')},9000),stop=()=>clearTimeout(late);
