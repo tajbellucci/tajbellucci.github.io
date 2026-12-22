@@ -1,4 +1,4 @@
-const V='quill-c272afb23a',CORE=["./", "index.html", "manifest.webmanifest", "icon-192.png", "direct.js", "boot.js", "core.js", "crash.js", "data.js", "game.js", "practice.js", "remind.js", "studio.js", "speech/worker.js", "speech/engine.js", "speech/ort.js", "speech/ort-glue.js", "speech/tokens.json"];
+const V='quill-eb54691fe1',CORE=["./", "index.html", "manifest.webmanifest", "icon-192.png", "direct.js", "boot.js", "core.js", "crash.js", "data.js", "game.js", "practice.js", "remind.js", "studio.js", "speech/worker.js", "speech/engine.js", "speech/ort.js", "speech/ort-glue.js", "speech/tokens.json"];
 self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(CORE.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('quill-')&&x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET')return;

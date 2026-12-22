@@ -53,7 +53,7 @@ $('mineP').onchange=e=>photo(e.target,'mine',"the learner's OWN handwritten answ
 $('keyP').onchange=e=>photo(e.target,'key','the official answer key. For questions marked "in either order", give both numbers the same value joined with a slash, such as "10":"C/D" and "11":"C/D". Join other accepted alternatives with a slash too');
 
 /* mistakes */
-function drawLog(){const o=openM();$('logLine').textContent=o.length?`${o.length} open. Get each one right twice and it is fixed.`:'No open mistakes. Mark a test or an essay to add some.';
+function drawLog(){const o=openM();$('logGo').hidden=!o.length;$('logLine').textContent=o.length?`${o.length} open. Get each one right twice and it is fixed.`:list('mistakes').length?'All fixed. Well done. New ones will appear here.':'Nothing here yet, and that is normal. Mark a test or do a speaking round, and Quill will sort your mistakes here.';
   drawAreas();
   const f=$('mf').value,l=f==='fixed'?list('mistakes').filter(m=>m.fixed):o.filter(m=>!f||m.skill===f);$('mlist').innerHTML=l.map(m=>`<div class="m"><b>${esc(m.src||m.skill)}</b><span class="small dim">${esc(m.skill)}, ${esc((TYPES[m.type]||'').toLowerCase())}</span>${m.mine||m.key?`<span><s>${esc(m.mine||'blank')}</s> <b>${esc(m.key)}</b></span>`:''}<span>${esc(m.why)}</span><div class="row"><button class="quiet" type="button" data-id="${esc(m.id)}" data-a="flip">${m.fixed?'Open again':'Mark as fixed'}</button><button class="quiet" type="button" data-id="${esc(m.id)}" data-a="del">Delete</button></div></div>`).join('')||'<p class="dim">Nothing here.</p>'}
 const drawScores=()=>$('scores').innerHTML=list('tests').slice(0,14).map(t=>barH(t.name+(t.skill==='Listening'?', listening':''),t.n,t.total||40,`${t.n}/${t.total}`)).join('')||'<p class="dim">Mark a test to see your scores.</p>';
@@ -112,7 +112,7 @@ async function aiAsk(q,b){
     b.textContent='Preparing the AI helper...';const gen=await loadLocal(t=>b.textContent=t);b.textContent='Thinking. This can take a minute or two.';
     const out=await gen([{role:'system',content:askCtx()},{role:'user',content:q}],{max_new_tokens:180,do_sample:false,return_full_text:false}),g=out[0].generated_text,t=((g.at&&typeof g!=='string'?g.at(-1).content:g)||'').trim();
     b.textContent=t?t+'\n\nThis came from a small AI model and may be wrong. Check it with a teacher or an official source.':'No answer. Try a shorter question.';b.style.whiteSpace='pre-line';
-  }catch(e){console.error(e);localLoading=null;b.textContent='The AI helper could not load on this phone. My checked answers still work. Try asking about reading, listening, essays or speaking.'}
+  }catch(e){console.error(e);localLoading=null;b.textContent='The AI helper could not load on this device. My checked answers still work. Try asking about reading, listening, essays or speaking.'}
 }
 
 $('cForm').onsubmit=async e=>{e.preventDefault();const q=$('cIn').value.trim();if(!q||ctl)return;$('cIn').value='';bub('me',q);const b=bub('ai','Thinking...');if(!sample){await localAsk(q,b);return}
