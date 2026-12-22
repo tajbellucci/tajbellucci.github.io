@@ -1,0 +1,12 @@
+const V='quill-f92ca132e6',CORE=["./", "index.html", "manifest.webmanifest", "icon-192.png", "direct.js", "boot.js", "core.js", "crash.js", "data.js", "game.js", "practice.js", "remind.js", "studio.js", "speech/worker.js", "speech/engine.js", "speech/ort.js", "speech/ort-glue.js", "speech/tokens.json"];
+self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(CORE.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('quill-')&&x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET')return;
+  if(/fonts\.(googleapis|gstatic)\.com$/.test(u.hostname))return e.respondWith(caches.open('fonts').then(async c=>await c.match(e.request)||fetch(e.request).then(r=>{c.put(e.request,r.clone());return r})));
+  if(u.origin!==location.origin||u.pathname.endsWith('.bin'))return;
+  e.respondWith(caches.open(V).then(async c=>await c.match(e.request,{ignoreSearch:true})||(e.request.mode==='navigate'?await c.match('./'):null)||fetch(e.request)))});
+const state=()=>new Promise(r=>{const q=indexedDB.open('quill',1);q.onupgradeneeded=()=>q.result.createObjectStore('s');q.onerror=()=>r(null);q.onsuccess=()=>{const g=q.result.transaction('s').objectStore('s').get('state');g.onsuccess=()=>r(g.result);g.onerror=()=>r(null)}});
+async function nudge(){const s=await state();if(!s)return;const d=new Date(),p=n=>String(n).padStart(2,'0'),day=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()),t=p(d.getHours())+':'+p(d.getMinutes()),first=(s.times||[]).map(x=>x[1]).sort()[0]||'14:00';if(t<first||t>'22:30')return;const left=s.day===day?s.left:s.crash?['Six tasks']:['One short lesson'];if(!left.length)return;
+  await self.registration.showNotification(s.name?`${s.name}, Quill is waiting`:'Quill is waiting',{body:left.length===1?`Left today: ${left[0].toLowerCase()}.`:`Next: ${left[0].toLowerCase()}. ${left.length} tasks left today.`,icon:'icon-192.png',badge:'badge.png',tag:'quill'})}
+self.addEventListener('periodicsync',e=>{if(e.tag==='study')e.waitUntil(nudge())});
+self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(c=>c[0]?c[0].focus():self.clients.openWindow('./#today')))});

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quill IELTS</title>
+<meta name="claude:search" content="A bright, game-like IELTS Academic practice app. Learners follow a lesson path with a pencil-quilled porcupine, earn points, streaks and outfits, build a daily study plan of up to five hours, and record their voice for word-by-word pronunciation scores. Also called a gamified exam prep app, IELTS trainer or speaking coach.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ffcb2e">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="description" content="A game-like IELTS crash course with a speaking examiner on your phone.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Lexend:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1420);--ink:light-dark(#2a1830,#fdf3ff);--dim:light-dark(#6d5d73,#bfaec6);--soft:light-dark(#fdf1e3,#2b2032);--line:light-dark(#eadfe6,#453650);--blue:#3f6bff;--blue2:#2546c2;--ok:light-dark(#0c7d74,#5fe0d6);--okbg:light-dark(#d3f6f2,#123e3c);--no:light-dark(#b93414,#ffa58d);--nobg:light-dark(#ffe3da,#4c2218);--link:light-dark(#2b50d6,#a9bcff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Lexend,system-ui,sans-serif;overflow-x:clip;padding-bottom:88px}
+h1,h2,h3,.num{font-family:"Baloo 2",Lexend,system-ui,sans-serif;line-height:1.08;margin:0;text-wrap:balance;font-weight:800}
+h1{font-size:clamp(34px,8vw,50px)}h2{font-size:27px}h3{font-size:20px}p{margin:0;max-width:64ch}a{color:var(--link)}
+.sun{--c:#ffcb2e;--on:#2f2000;--d:#d79a00}.aqua{--c:#35c9c4;--on:#022b2a;--d:#138f8a}.coral{--c:#ff7a59;--on:#350c00;--d:#cf4d2b}.blue{--c:#3f6bff;--on:#fff;--d:#2546c2}.pink{--c:#ff86b8;--on:#3d0720;--d:#d4558a}
+.wrap{max-width:1000px;margin:auto;padding-inline:max(16px,3vw)}.view{padding-block:26px 40px;display:grid;gap:34px}.view>section,.stack{display:grid;gap:14px;align-content:start}
+.dim{color:var(--dim)}.small{font-size:14px}.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.sp{justify-content:space-between}
+button,.btn{font-family:inherit;font-size:16px;font-weight:600;line-height:1.2;min-height:48px;padding:11px 18px;border-radius:16px;border:2px solid var(--line);background:var(--bg);color:var(--ink);box-shadow:0 4px 0 var(--line);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .06s,box-shadow .06s;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:active,.btn:active{transform:translateY(4px);box-shadow:0 0 0 var(--line)}
+button.go,.btn.go{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:0 5px 0 var(--blue2)}button.go:active{box-shadow:0 0 0 var(--blue2)}
+button.quiet{border:0;box-shadow:none;background:none;text-decoration:underline;text-underline-offset:4px;padding-inline:4px}button:disabled{opacity:.5;cursor:default}
+button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:0 4px 0 var(--blue2)}
+:focus-visible{outline:3px solid var(--link);outline-offset:3px}
+input,textarea,select{font-family:inherit;font-size:16px;line-height:1.5;width:100%;min-height:48px;padding:11px 14px;border:2px solid var(--line);border-radius:16px;background:var(--bg);color:var(--ink)}
+textarea{resize:vertical;min-height:96px}label{font-weight:600;display:grid;gap:6px}label input,label textarea,label select{font-weight:400}
+details{border-top:2px solid var(--line);padding-block:12px}summary{cursor:pointer;font-weight:600;min-height:30px}details[open] summary{margin-bottom:10px}
+ul,ol{margin:0;padding-left:1.3em;display:grid;gap:6px;max-width:64ch}s{color:var(--no)}mark{background:#ffcb2e;color:#2f2000;padding:.05em .3em;border-radius:6px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.box{background:var(--soft);border-radius:22px;padding:18px;display:grid;gap:12px}.cols{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}.out:empty{display:none}
+.tile{background:var(--c);color:var(--on);border-color:var(--c);box-shadow:0 6px 0 var(--d);border-radius:24px;padding:18px;display:grid;justify-content:start;justify-items:start;align-content:start;gap:4px;text-align:left;font-weight:500;font-size:15px}.tile:active{transform:translateY(6px);box-shadow:0 0 0 var(--d)}.tile h3{font-size:23px}
+.tiles{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+.bars{display:grid;gap:10px}.bar{display:grid;grid-template-columns:minmax(0,8.6em) 1fr 3.2em;gap:10px;align-items:center;font-size:14px}.bar div,.meter{background:var(--line);border-radius:99px;height:18px;overflow:hidden}.bar i,.meter i{display:block;height:100%;border-radius:99px;background:var(--blue);transition:width .5s}.bar b{text-align:right}
+.pic{position:relative;overflow:hidden}.pic input{position:absolute;inset:0;opacity:0;cursor:pointer;height:100%}.pic:focus-within{outline:3px solid var(--link);outline-offset:3px}
+.m{border-bottom:2px solid var(--line);padding-block:12px;display:grid;gap:4px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#top{position:sticky;top:0;z-index:6;background:var(--bg);border-bottom:2px solid var(--line)}
+#top .wrap{display:flex;align-items:center;gap:clamp(8px,3vw,20px);min-height:58px;font-weight:600}
+.chip{display:inline-flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums}.chip svg{width:24px;height:24px}
+#toCoach{margin-left:auto;min-height:44px;padding:0 12px 0 4px;border-radius:99px}#toCoach svg{width:38px;height:38px}
+#timer{background:var(--blue);color:#fff}#timer .wrap{display:flex;align-items:center;gap:10px;padding-block:8px}#tname{flex:1;font-size:14px;line-height:1.25}#clock{font-size:27px}#timer button{min-height:44px;padding:6px 12px;background:#fff;color:#1c2f86;border:0;box-shadow:0 3px 0 #1c36a0}
+#note{background:var(--soft);padding-block:10px;font-size:14px}
+nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:2px solid var(--line);z-index:7}
+nav .wrap{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:6px 4px;max-width:620px;gap:4px}
+nav a{display:grid;justify-items:center;gap:1px;padding:7px 0;color:var(--dim);text-decoration:none;font-size:13px;font-weight:600;border-radius:16px;min-height:60px;align-content:center}nav svg{width:28px;height:28px}
+nav a[aria-current]{background:#ffcb2e;color:#2f2000}
+</style>
+<header id="top"><div class="wrap"><span class="chip" id="cStreak"></span><span class="chip" id="cGem"></span><span class="chip" id="cTime"></span><button id="toCoach" type="button" aria-label="Ask Quill, your coach"></button></div>
+<div id="timer" hidden><div class="wrap"><div id="clock" class="num" role="timer">00:00</div><span id="tname"></span><button id="tpause" type="button">Pause</button><button id="tstop" type="button">Stop</button></div></div></header>
+<div id="instB" class="wrap" style="padding-block:0"><button id="inst" class="go" type="button" hidden style="width:100%;margin-block:12px">Install Quill on this phone</button></div><div id="note" role="status" hidden><div class="wrap" id="noteText"></div></div>
+<main>
+<style>
+#hero{background:#35c9c4;color:#022b2a;overflow:hidden}#hero .wrap{display:grid;grid-template-columns:1fr minmax(120px,210px);align-items:end;gap:14px;padding-top:20px}
+#hero .go{background:#ffcb2e;border-color:#ffcb2e;color:#2f2000;box-shadow:0 5px 0 #d79a00;min-height:54px;padding-inline:28px;font-size:18px}#hero .txt{padding-bottom:28px;display:grid;gap:12px;justify-items:start}#hero .q svg{width:100%;display:block;margin-bottom:-6px}
+.unit{background:var(--c);color:var(--on);overflow:hidden;position:relative}.unit .hd{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-block:22px 6px}.unit h2{font-size:clamp(26px,6vw,36px)}
+.road{position:relative;max-width:420px;margin:auto}.road>svg{position:absolute;inset:0;width:100%;height:100%}
+.node{position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:2px}
+.node button{width:78px;height:72px;border-radius:50%;padding:0;background:#fff;color:#2a1830;border:0;box-shadow:0 7px 0 var(--d)}.node button svg{width:36px;height:36px}
+.node button:active{transform:translateY(7px);box-shadow:none}.node.done button{background:#2a1830;color:#ffcb2e;box-shadow:0 7px 0 #000}.node.lock button{background:color-mix(in srgb,var(--c) 70%,#fff);color:var(--on);opacity:1;box-shadow:0 7px 0 var(--d)}.node.lock svg{opacity:.55}
+.node.cur button{animation:hop 1.6s infinite}@keyframes hop{0%,60%,100%{transform:none}30%{transform:translateY(-8px)}}
+.tag{position:absolute;top:calc(100% + 14px);z-index:1;background:#fff;color:#2a1830;border-radius:12px;padding:5px 12px;font-weight:600;font-size:14px;white-space:nowrap;box-shadow:0 3px 0 var(--d)}
+.stars{display:flex;margin-top:10px;background:var(--c);border-radius:99px;padding:1px 5px}.stars svg{width:18px;height:18px}.buddy{position:absolute;width:112px;transform:translate(-50%,-50%);pointer-events:none}
+</style>
+<div id="v-learn"><div id="hero"><div class="wrap"><div class="txt"><h1 id="hi">Ready to play?</h1><p id="hiSub"></p><button id="hiGo" class="go" type="button">Continue</button></div><div class="q" id="heroQ"></div></div></div><div id="path"></div>
+ <div class="wrap view"><section><h2>Never the same twice</h2><div class="tiles"><button class="tile blue" id="mixGo" type="button"><h3>Quill's mix</h3>Ten cards: your weak spots, old cards and your own mistakes.</button><button class="tile pink" id="freshGo" type="button"><h3>Fresh lesson</h3>New cards, written now by Claude for your level.</button><button class="tile sun" id="matchGo" type="button"><h3>Word match</h3>Pair words with their partners. Two minutes.</button></div><div id="freshOut" class="out"></div></section></div></div>
+
+<style>
+#dayTop{background:#35c9c4;color:#022b2a}#dayTop .wrap{display:grid;grid-template-columns:minmax(150px,230px) 1fr;gap:20px;align-items:center;padding-block:24px}#ring{width:100%}@media(max-width:600px){#dayTop .wrap{grid-template-columns:136px 1fr;gap:16px}#dayTop h1{font-size:29px}#dayP{font-size:14px;line-height:1.4}#dayTop .row{grid-column:1/-1}#dayTop .row button{width:100%}}
+.block{display:grid;grid-template-columns:50px 1fr auto;gap:12px;align-items:center;padding:12px;border-radius:20px;background:var(--soft)}.block .ic{width:50px;height:50px;border-radius:16px;background:var(--c);color:var(--on);display:grid;place-items:center}.block .ic svg{width:28px;height:28px}.block.ok{opacity:.62}.block small{display:block;color:var(--dim);font-size:14px}.brk{padding:4px 12px;color:var(--dim);font-size:14px}
+.nextT{background:var(--c);color:var(--on);border-radius:26px;padding:20px;display:grid;gap:16px;box-shadow:0 7px 0 var(--d)}.nextT h2{font-size:32px}.nextT .go{background:#2a1830;border-color:#2a1830;box-shadow:0 5px 0 #0006;min-height:58px;font-size:19px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 10px;margin-top:8px}@media(min-width:700px){.steps{grid-template-columns:repeat(6,1fr)}}.stp{display:grid;justify-items:center;text-align:center;font-size:14px;line-height:1.25;gap:3px;align-content:start}.stp button{width:70px;height:64px;border-radius:50%;padding:0;background:var(--c);color:var(--on);border:0;box-shadow:0 6px 0 var(--d);margin-bottom:9px}.stp svg{width:32px;height:32px}.stp span{color:var(--dim)}.stp.ok button{background:#2a1830;color:#ffcb2e;box-shadow:0 6px 0 #000}
+.gapr{display:grid;grid-template-columns:5.4em 1fr 7.6em;gap:10px;align-items:center;font-size:14px}.gbar{position:relative;display:block;height:18px;border-radius:99px;background:var(--line)}.gbar i{display:block;height:100%;border-radius:99px}.gbar em{position:absolute;top:-4px;bottom:-4px;width:4px;margin-left:-2px;border-radius:4px;background:var(--ink)}
+.crit details{border:0;border-bottom:2px solid var(--line)}.crit summary{display:grid;grid-template-columns:7.6em 1fr 2em;gap:10px;align-items:center;list-style:none}.crit summary::-webkit-details-marker{display:none}.crit p{margin-bottom:6px}
+.strip{display:grid;grid-template-columns:repeat(10,1fr);gap:7px}.strip span{aspect-ratio:1;border-radius:12px;display:grid;place-items:center;font-size:14px;background:linear-gradient(to top,#35c9c4 calc(var(--f)*100%),var(--line) 0)}.strip .now{outline:3px solid var(--ink);outline-offset:2px}
+.area{background:var(--c);color:var(--on);border-radius:24px;padding:18px;display:grid;gap:8px;align-content:start}.area button{background:#fff;color:#2a1830;border-color:#fff;box-shadow:0 4px 0 var(--d)}
+.quest{display:grid;gap:6px}.meter{height:22px}.meter i{background:#ff7a59}
+</style>
+<div id="v-today" hidden><div id="dayTop"><div class="wrap"><svg id="ring" viewBox="0 0 200 200" role="img"></svg><div class="stack"><h1 id="dayH"></h1><p id="dayP"></p></div><div class="row"><button id="low" type="button"></button></div></div></div>
+ <div class="wrap view"><section id="crash"></section><section id="blockSec"><h2>Your study blocks</h2><p class="dim">Finish them in any order. The time adds up all day.</p><div id="blocks" class="stack"></div></section>
+ <section><h2>Quests</h2><div id="quests" class="stack"></div></section>
+ <section><h2>All tools</h2><div class="tiles"><a class="btn tile coral" href="#write"><h3>Write</h3>Plan, write and get marked</a><a class="btn tile aqua" href="#test"><h3>Mark a test</h3>Photo of your answers and key</a><a class="btn tile blue" href="#practise"><h3>Official tests</h3>British Council, IDP, IELTS.org</a></div></section><section><h2>Park it for later</h2><p class="dim">An idea is pulling you away? Leave it here. It will wait.</p><form id="parkForm" class="row" style="flex-wrap:nowrap"><input id="parkIn" aria-label="Thing to park" placeholder="Check a scholarship date" autocomplete="off"><button>Park</button></form><div id="parked"></div></section></div></div>
+
+<style>
+#mic{width:112px;height:112px;border-radius:50%;padding:0;background:#ff7a59;border:0;color:#fff;box-shadow:0 8px 0 #cf4d2b;justify-self:center}#mic svg{width:52px;height:52px}#mic.on{background:#2a1830;box-shadow:0 0 0 calc(var(--lv,0)*26px + 6px) #ff7a5966}
+#say{font-size:clamp(22px,5.4vw,30px);line-height:1.4;font-weight:600;white-space:pre-line}#say span{border-radius:8px;padding:0 .12em;cursor:pointer}.w3{background:var(--okbg);color:var(--ok)}.w2{background:#ffcb2e;color:#2f2000}.w1{background:var(--nobg);color:var(--no);text-decoration:underline wavy}
+.big{font-size:clamp(64px,17vw,108px);line-height:.9}.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px}.stat div{background:var(--bg);border-radius:16px;padding:12px}.stat b{display:block;font-size:26px}
+</style>
+<div id="v-speak" hidden><div class="wrap view"><section><h1>Speaking studio</h1><p class="dim">You speak, and get a full examiner report. Your recording stays on this phone and deletes itself. Only the words go to Claude.</p>
+ <div class="tiles" id="modes"></div></section>
+ <section id="studio" class="box" hidden></section>
+ <section><h2>Your speaking bands</h2><div id="talks"></div></section></div></div>
+
+<div id="v-practise" hidden><div class="wrap view"><section><a href="#today">Back to my course</a><h1>Official tests</h1></section>
+ <section><h2>Free full tests</h2><p class="dim">Do the test there, then bring your answers to Mark a test.</p><ul><li><a href="https://takeielts.britishcouncil.org/take-ielts/prepare/free-ielts-english-practice-tests/ielts-on-computer/familiarisation-test">British Council full computer test, with Listening and Reading results</a></li><li><a href="https://takeielts.britishcouncil.org/take-ielts/prepare/free-ielts-english-practice-tests/reading/academic">British Council Academic Reading, by question type</a></li><li><a href="https://ielts.com.au/prepare/ielts-familiarisation-tests">IDP computer tests with answer sheets</a></li><li><a href="https://www.ielts.org/about-ielts/ielts-on-computer/sample-test-questions">IELTS.org samples for all four skills</a></li></ul></section>
+ <section><h2>Chris Pell's free lessons</h2><ul><li><a href="https://www.ieltsadvantage.com/wp-content/uploads/2026/06/Essay-Builder-Writing-Task-2-Workbook.pdf">Essay Builder workbook</a></li><li><a href="https://www.ieltsadvantage.com/writing-task-2/">Everything about Task 2</a></li><li><a href="https://www.ieltsadvantage.com/resource-hub/">Resource hub</a></li></ul></section></div></div>
+
+<style>#stages{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}#stages button{padding:8px 2px}#stages [aria-current]{background:#ffcb2e;color:#2f2000;border-color:#ffcb2e;box-shadow:0 4px 0 #d79a00}</style>
+<div id="v-write" hidden><div class="wrap view"><section><a href="#today">Back to my course</a><h1>Write</h1><label for="wq">Question <select id="wq"></select></label><textarea id="wqText" data-keep rows="4" aria-label="The question you are answering"></textarea><div class="row"><button id="newQ" type="button">Give me a new question</button><span class="small dim">Practice questions, not official ones.</span></div></section>
+ <section><div id="stages"></div><div class="box"><h2 id="stT"></h2><p id="stP"></p><textarea id="stIn" rows="5" aria-labelledby="stT"></textarea><div class="row"><button id="stNext" class="go" type="button"></button><button id="stCheck" type="button">Check this stage</button></div><div id="stOut" class="out stack" aria-live="polite"></div></div></section>
+ <section><h2>Full essay</h2><textarea id="essay" data-keep rows="14" aria-label="Your essay" placeholder="Write your four paragraphs here"></textarea><div class="meter"><i id="wbar"></i></div><div class="row"><b id="wc">0 words</b><span class="dim small">Aim for 270 to 280</span></div><div class="row"><button id="wStart" type="button">Start 40 minutes</button><button id="wCheck" class="go" type="button">Mark my essay</button></div><div id="wOut" class="out stack" aria-live="polite"></div></section>
+ <section><h2>Paraphrase gym</h2><div class="box"><p id="pq" style="font-size:20px;font-weight:600"></p><textarea id="pIn" rows="2" aria-label="Your paraphrase" placeholder="Change the structure first, then some words"></textarea><div class="row"><button id="pCheck" class="go" type="button">Check it</button><button id="pNext" type="button">Another sentence</button></div><div id="pOut" class="out stack" aria-live="polite"></div></div></section>
+ <section><h2>Past essays</h2><div id="essays"></div></section></div></div>
+
+<div id="v-test" hidden><div class="wrap view"><section><a href="#today">Back to my course</a><h1>Mark a test</h1><div class="row" id="skill"></div><p class="dim">Do a full test from your Cambridge book or an <a href="#practise">official site</a>, then mark it here. Every mistake is logged for you.</p><label for="tn">Which test? <input id="tn" data-keep placeholder="British Council test 1" autocomplete="off"></label><button id="tStart" type="button" style="justify-self:start"></button></section>
+ <section class="cols"><div class="stack"><label for="mine">Your answers <textarea id="mine" data-keep rows="7" placeholder="1 D, 2 C, 3 NG, 4 energy"></textarea></label><label class="btn pic">Read them from a photo<input type="file" id="mineP" accept="image/*" multiple></label></div><div class="stack"><label for="key">Answer key <textarea id="key" data-keep rows="7" placeholder="1 D, 2 C, 3 Not Given, 10 C/D, 11 C/D"></textarea></label><label class="btn pic">Read the key from a photo<input type="file" id="keyP" accept="image/*" multiple></label></div></section>
+ <section><div id="picMsg" class="dim" role="status"></div><button id="markIt" class="go" type="button" style="justify-self:start">Mark it</button><div id="tOut" class="out stack" aria-live="polite"></div></section></div></div>
+
+<div id="v-log" hidden><div class="wrap view"><section><h1>Your weak areas</h1><p class="dim" id="logLine"></p><button class="go" id="logGo" type="button" style="justify-self:start">Turn them into a lesson</button></section>
+ <section id="areas" class="cols"></section><section><h2>Test scores</h2><div id="scores" class="bars"></div></section>
+ <section><h2>All mistakes</h2><label class="small" for="mf">Show <select id="mf"><option value="">Everything open</option><option>Reading</option><option>Listening</option><option>Writing</option><option>Speaking</option><option value="fixed">Fixed</option></select></label><div id="mlist"></div>
+ <details><summary>Add a mistake by hand</summary><form id="mForm" class="stack"><label for="mSkill">Skill <select id="mSkill"><option>Reading</option><option>Listening</option><option>Writing</option><option>Speaking</option></select></label><label for="mType">Type <select id="mType"></select></label><label for="mSrc">Where <input id="mSrc" placeholder="Test 3, Q14"></label><label for="mWhy">What happened <textarea id="mWhy" rows="2"></textarea></label><label for="mNext">Next time I will <textarea id="mNext" rows="2"></textarea></label><button class="go">Save mistake</button></form></details></section></div></div>
+
+<style>#chat{display:grid;gap:12px}#chat div{padding:14px 16px;border-radius:20px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:60ch}#chat .me{background:#ffcb2e;color:#2f2000;justify-self:end}#chat .ai{background:var(--soft)}#chat p{white-space:normal}</style>
+<div id="v-coach" hidden><div class="wrap view"><section><div class="row" style="flex-wrap:nowrap"><div id="coachQ" style="width:110px;flex:none"></div><div><h1>Ask Quill</h1><p class="dim">I know your scores and your open mistakes.</p></div></div><div id="chat" aria-live="polite"></div><div class="row" id="ideas"></div>
+ <form id="cForm" class="stack"><textarea id="cIn" rows="3" aria-label="Message to Quill" placeholder="Ask anything about IELTS"></textarea><label id="cWebL" hidden style="display:flex;align-items:center;gap:10px"><input id="cWeb" type="checkbox" style="width:24px;min-height:24px;accent-color:var(--blue)">Search IELTS Advantage for this</label><div class="row"><button class="go" id="cSend">Send</button><button id="cStop" type="button" hidden>Stop</button></div></form></section></div></div>
+
+<style>
+#meTop{background:#ff86b8;color:#3d0720}#meTop .wrap{display:grid;grid-template-columns:minmax(130px,220px) 1fr;gap:18px;align-items:end;padding-top:22px}#meQ svg{display:block;width:100%;margin-bottom:-4px}#meTop .stack{padding-bottom:24px}
+#week{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;height:190px}#week div{display:grid;align-content:end;justify-items:center;gap:4px;height:100%;font-size:13px}#week i{width:100%;border-radius:12px 12px 6px 6px;background:#35c9c4;min-height:6px}#week .now i{background:#ff7a59}
+.shop{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:14px}.shop button{flex-direction:column;padding:10px;font-size:14px}.shop svg{width:88px}
+.badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px}.badge{display:grid;justify-items:center;text-align:center;gap:2px;font-size:14px}.badge svg{width:78px}.badge.off{color:var(--dim)}.badge.off svg{opacity:.28;filter:grayscale(1)}
+</style>
+<div id="v-me" hidden><div id="meTop"><div class="wrap"><div id="meQ"></div><div class="stack"><h1 id="meN"></h1><p id="meL"></p><div class="meter" style="background:#fff8"><i id="meX" style="background:#3d0720"></i></div></div></div></div>
+ <div class="wrap view"><section><h2>Study time this week</h2><div id="week"></div></section><section><h2>Badges</h2><div class="badges" id="badges"></div></section><section><h2>Dress Quill</h2><p class="dim" id="shopP"></p><div class="shop" id="shop"></div></section>
+ <section><h2>Daily reminders</h2><div id="rem" class="stack"></div></section>
+ <section id="direct" hidden></section>
+ <section><h2>Settings</h2><form id="setForm" class="cols"></form><details><summary>Move my progress</summary><form id="mvForm" class="stack"><p>Copy it in one version, then paste it in the other.</p><button id="mvCopy" type="button" style="justify-self:start">Copy my progress</button><textarea id="mvIn" rows="3" aria-label="Progress code" placeholder="Paste a progress code here"></textarea><button style="justify-self:start">Bring it in</button></form></details><p class="small dim">Voice scoring uses NVIDIA NeMo Conformer-CTC small (CC BY 4.0), compressed, with ONNX Runtime Web (MIT). Quill is not linked to IELTS, the British Council, IDP or Cambridge.</p></section></div></div>
+</main>
+<nav aria-label="Main"><div class="wrap" id="tabs"></div></nav>
+
+<style>
+#play{position:fixed;inset:0;z-index:20;background:var(--bg);display:grid;grid-template-rows:auto 1fr auto;height:100dvh}
+#play .bar0{display:flex;gap:14px;align-items:center;padding-block:12px}#play .bar0 button{min-height:44px;width:44px;padding:0;border:0;box-shadow:none;background:none;font-size:26px}#play .meter{flex:1}#pbar{background:#35c9c4!important}
+#stage{overflow:auto;display:grid;align-content:start;padding-block:10px 24px;gap:20px}#stage .ask{display:grid;grid-template-columns:92px 1fr;gap:12px;align-items:center}#stage .bub{background:var(--soft);border-radius:20px;padding:14px 16px;font-size:18px;font-weight:600;line-height:1.4}
+.opts{display:grid;gap:12px}.opts button{justify-content:flex-start;text-align:left;padding:15px 18px;font-weight:500}.opts [aria-pressed=true]{background:#dfe7ff;color:#1c2f86;border-color:var(--blue);box-shadow:0 4px 0 var(--blue)}.opts .right{background:var(--okbg);color:var(--ok);border-color:var(--ok)}.opts .bad{background:var(--nobg);color:var(--no);border-color:var(--no)}
+.two{grid-template-columns:1fr 1fr}.words{display:flex;flex-wrap:wrap;gap:10px;min-height:60px}.words button{padding:9px 13px;min-height:46px}.lineup{border-bottom:3px solid var(--line);padding-bottom:12px;min-height:74px}.sent{font-size:22px;line-height:2.3}.sent button{display:inline-flex;min-height:42px;padding:3px 9px;margin:0 2px;font-size:19px}
+#foot{border-top:2px solid var(--line);padding-block:14px max(14px,env(safe-area-inset-bottom))}#foot.good{background:var(--okbg);color:var(--ok);border-color:transparent}#foot.bad{background:var(--nobg);color:var(--no);border-color:transparent}#foot .wrap{display:grid;gap:10px;max-width:640px}#foot button{width:100%}#stage .wrap,#play .bar0{max-width:640px;width:100%}
+.end{text-align:center;display:grid;gap:18px;justify-items:center}.end .q{width:min(56vw,240px)}.end .row{justify-content:center}.pill{border-radius:20px;padding:12px 20px;background:var(--c);color:var(--on);font-weight:600}.pill b{display:block;font-size:30px}
+.bit{position:fixed;top:-20px;width:11px;height:17px;z-index:40;pointer-events:none;animation:fall 2.4s linear forwards}@keyframes fall{to{transform:translate(var(--x),110vh) rotate(900deg)}}
+#toast{position:fixed;left:50%;translate:-50% 0;bottom:104px;z-index:41;background:#2a1830;color:#fff;border-radius:18px;padding:12px 20px;font-weight:600;max-width:90vw;text-align:center}
+.q-bob{animation:bob 3s ease-in-out infinite;transform-origin:50% 100%}@keyframes bob{50%{transform:scale(1.025,.975)}}.q-yay{animation:yay .7s ease-in-out infinite;transform-origin:50% 100%}@keyframes yay{50%{transform:translateY(-12px)}}
+</style>
+<div id="play" role="dialog" aria-modal="true" aria-label="Lesson" hidden></div><div id="toast" role="status" hidden></div>
+<script src="direct.js"></script><script src="data.js"></script><script src="core.js"></script><script src="game.js"></script><script src="crash.js"></script><script src="studio.js"></script><script src="practice.js"></script><script src="remind.js"></script><script src="boot.js"></script>
+</body>
+</html>
