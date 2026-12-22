@@ -4,6 +4,16 @@
 <meta charset="utf-8">
 <title>Quill IELTS</title>
 <meta name="claude:search" content="A bright, game-like IELTS Academic practice app. Learners follow a lesson path with a pencil-quilled porcupine, earn points, streaks and outfits, build a daily study plan of up to five hours, and record their voice for word-by-word pronunciation scores. Also called a gamified exam prep app, IELTS trainer or speaking coach.">
+<script>/* Quill moved to quill.verticalguild.com. The old address forwards and carries saved progress in the #part, which is never sent to a server. Add ?stay to the old address to skip this. */
+(()=>{const OLD='https://tajbellucci.github.io',NEW='https://quill.verticalguild.com/',P='ielts:db:',l=location,C=['profile','days','lessons','srs','mistakes','tests','essays','talks','mocks','parked'];
+const has=()=>C.some(c=>{const v=localStorage.getItem(P+c);return v&&v!=='{}'});
+try{if(l.origin===OLD&&!/[?&]stay\b/.test(l.search)&&navigator.onLine){window.QUILL_MOVED=true;let h=l.hash;
+  try{if(has())h='#move='+encodeURIComponent(JSON.stringify(Object.fromEntries(C.map(c=>[c,JSON.parse(localStorage.getItem(P+c)||'{}')]))))}catch{}
+  navigator.serviceWorker?.getRegistrations().then(r=>r.forEach(x=>x.scope.includes('/quill/')&&x.unregister()));document.documentElement.style.visibility='hidden';l.replace(NEW+l.search+h)}
+else if(l.hash.startsWith('#move=')){const t=l.hash.slice(6);history.replaceState(null,'',l.pathname+l.search+'#today');
+  if(document.referrer.startsWith(OLD+'/')&&!has()){const o=JSON.parse(decodeURIComponent(t));for(const c of C)if(o[c]&&typeof o[c]==='object')localStorage.setItem(P+c,JSON.stringify(o[c]))}}
+}catch{}})();
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#ffcb2e">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="description" content="A game-like IELTS crash course with speaking practice, for phone and computer.">

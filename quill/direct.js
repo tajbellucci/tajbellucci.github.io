@@ -13,7 +13,7 @@ window.quillConnect=()=>{Object.assign(ERR,{bad_key:'Your Claude key was not acc
   if($('kOff'))$('kOff').onclick=()=>{localStorage.removeItem(K);sample=null;draw()};if($('kF'))$('kF').onsubmit=async e=>{e.preventDefault();const v=$('kI').value.trim();if(!v)return;localStorage.setItem(K,v);const s=quillDirect();try{await s('Reply with OK');sample=s;lim=await s.limits();toast('Claude is connected');draw()}catch(x){localStorage.removeItem(K);toast(ERR[x.code]||'Could not connect. Try again.')}}};draw()};
 /* install */
 let ev=null;const show=()=>{const n=document.getElementById('inst');if(n)n.hidden=!ev};addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;show()});addEventListener('appinstalled',()=>{ev=null;show()});
-addEventListener('DOMContentLoaded',()=>{quillConnect();document.getElementById('inst').onclick=async()=>{if(!ev)return;ev.prompt();await ev.userChoice;ev=null;show()};show();navigator.serviceWorker?.register('sw.js')});}
+addEventListener('DOMContentLoaded',()=>{quillConnect();document.getElementById('inst').onclick=async()=>{if(!ev)return;ev.prompt();await ev.userChoice;ev=null;show()};show();window.QUILL_MOVED||navigator.serviceWorker?.register('sw.js')});}
 /* Invite a friend. A random code only, kept on this device. Nothing is sent anywhere until accounts exist. */
 {const g=k=>{try{return localStorage.getItem(k)||''}catch{return''}},w=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
 let me=g('quill:code');if(!me){me=[...crypto.getRandomValues(new Uint8Array(6))].map(x=>'abcdefghjkmnpqrstuvwxyz23456789'[x%31]).join('');w('quill:code',me)}
