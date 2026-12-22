@@ -64,7 +64,35 @@ $('mForm').onsubmit=async e=>{e.preventDefault();if(!$('mWhy').value.trim())retu
 let turns=[],ctl=null;const IDEAS=['What should I do right now?','I feel stressed about the test','Explain Yes, No and Not Given simply','How do I write a clear opinion?'];
 $('ideas').innerHTML=IDEAS.map(i=>`<button type="button">${esc(i)}</button>`).join('');$('ideas').onclick=e=>{if(e.target.tagName==='BUTTON'){$('cIn').value=e.target.textContent;$('cForm').requestSubmit()}};
 const bub=(c,t)=>{const d=document.createElement('div');d.className=c;d.textContent=t;$('chat').append(d);return d};
-$('cForm').onsubmit=async e=>{e.preventDefault();const q=$('cIn').value.trim();if(!q||ctl)return;$('cIn').value='';bub('me',q);const b=bub('ai','Thinking...');if(!sample){b.textContent=window.QUILL_PWA?'To ask questions here, tap Me, then Connect Claude, and paste your Claude API key.':'I need Claude for this. Open the page while signed in to Claude.';return}
+
+/* ---- Free on-device Ask: no key, no server. Runs a small open model in the browser. ---- */
+const DISCLAIMER='Practice only. Quill is for daily IELTS practice. It is not a mock test and not a familiarisation test. For full mock tests use official sources such as the British Council and IDP. Explanations follow IELTS Advantage (Chris Pell) methods.';
+const PROFILE_CTX='Learner: Taj Muhammad, based in Karachi. Target band 7.5 (stretch 8). IELTS Academic test date 22 January 2027. Practising for 5+ hours a day. Coach him in IELTS Academic only. Give short, clear explanations with few hints so he is challenged. Never write passages or test questions. Explanations use IELTS Advantage (Chris Pell) methods only.';
+{const d=document.createElement('p');d.className='small';d.id='pracNote';d.textContent=DISCLAIMER;$('cForm').insertAdjacentElement('beforebegin',d)}
+let localGen=null,localLoading=null;
+async function loadLocal(onStatus){
+  if(localGen)return localGen;
+  if(!localLoading)localLoading=(async()=>{
+    onStatus&&onStatus('Downloading the free on-device model once (about 400 MB). Keep this page open.');
+    const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1');
+    localGen=await T.pipeline('text-generation','onnx-community/Qwen2.5-0.5B-Instruct',{dtype:'q4',progress_callback:p=>{if(p.status==='progress'&&onStatus)onStatus('Downloading model: '+Math.round(p.progress||0)+'%')}});
+    return localGen;
+  })();
+  return localLoading;
+}
+async function localAsk(q,b){
+  try{
+    b.textContent='Preparing the on-device model...';
+    const gen=await loadLocal(t=>b.textContent=t);
+    const msgs=[{role:'system',content:PROFILE_CTX+' '+DISCLAIMER},...turns.slice(-6),{role:'user',content:q}];
+    const out=await gen(msgs,{max_new_tokens:220,do_sample:false,return_full_text:false});
+    const txt=(out[0].generated_text.at?out[0].generated_text.at(-1).content:out[0].generated_text)||'';
+    b.textContent=txt.trim()||'No answer. Try again with a shorter question.';
+    turns.push({role:'assistant',content:b.textContent});
+  }catch(e){b.textContent='The on-device model could not load on this device. Check your connection once, then try again. '+DISCLAIMER}
+}
+
+$('cForm').onsubmit=async e=>{e.preventDefault();const q=$('cIn').value.trim();if(!q||ctl)return;$('cIn').value='';bub('me',q);const b=bub('ai','Thinking...');if(!sample){await localAsk(q,b);return}
   const web=$('cWeb').checked&&!$('cWebL').hidden;turns.push({role:'user',content:q});ctl=new AbortController();$('cStop').hidden=false;$('cSend').disabled=true;const p=P(),l=p.test?gap(iso(),p.test):null;
   const ctx=web?'Search ieltsadvantage.com and answer from what you find there. Paraphrase in your own words.':`<data>${l!=null&&l>=0?`Test in ${l} days. `:''}Target band ${p.target}. Hardest skill: ${p.weak}. Studied today: ${hm(rec().min||0)}. Plan today: ${plan().map(x=>x.t+(x.ok?' (done)':'')).join('; ')}. Scores: ${list('tests').slice(0,6).map(x=>`${x.name} ${x.skill} ${x.n}/${x.total}`).join('; ')}. Speaking mocks: ${list('mocks').slice(0,3).map(x=>`band ${x.band}, clarity ${x.clear}`).join('; ')}. Open mistakes: ${openM().slice(0,15).map(m=>`${m.skill} ${TYPES[m.type]}: ${m.why}`).join(' | ').slice(0,3000)}. ${crashOn()?`Crash course day ${crashN()} of ${crash().days}, done today: ${Object.keys(cd()).join(', ')||'nothing yet'}.`:''} Parts of this app: Course (daily tasks), Speak, Learn (lesson path), Weak areas, Me.</data>`;
   try{const r=await sample([{role:'user',content:RULE+'Answer in under 120 words of plain text, no markdown. If the learner seems distressed, respond to the feeling first; if it sounds serious, gently suggest a doctor or someone they trust. '+ctx},...turns.slice(-11)],{cache:false,signal:ctl.signal,onText:({text})=>{b.textContent=text},...(web?{webSearch:true}:{})});b.textContent=r.text;turns.push({role:'assistant',content:r.text});const so=arr(r.sources).filter(s=>/^https?:/.test(s.url)).slice(0,5);if(so.length){const p=document.createElement('p');p.className='small';for(const s of so){const a=document.createElement('a');a.href=s.url;a.textContent=s.title||s.url;p.append(a,document.createElement('br'))}b.append(document.createElement('br'),p)}
