@@ -1,7 +1,7 @@
 /* Quill accounts: Google sign-in, invite rewards, and the owner's list. Runs on Cloudflare Pages.
    Settings (Cloudflare dashboard, never in this file): DB (D1 database), GOOGLE_CLIENT_ID, ADMIN_EMAIL. */
 const FIRST_DAYS = 30;                       // free for every new account
-const REWARDS = [[10, 90], [2, 30]];         // [friends, extra free days], best one applies
+const REWARDS = [[20, 180], [10, 90], [2, 30]];         // [friends, extra free days], best one applies
 const DAY = 864e5, SESSION_DAYS = 30, NEW_PER_HOUR = 60;   // new accounts per network per hour (a classroom shares one)
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT,name TEXT,first TEXT,picture TEXT,code TEXT UNIQUE,ref TEXT,joined INTEGER,seen INTEGER,country TEXT,device TEXT,installed INTEGER DEFAULT 0,lessons INTEGER DEFAULT 0,xp INTEGER DEFAULT 0,minutes INTEGER DEFAULT 0,streak INTEGER DEFAULT 0,active_days INTEGER DEFAULT 0,mistakes INTEGER DEFAULT 0,essays INTEGER DEFAULT 0,talks INTEGER DEFAULT 0,tests INTEGER DEFAULT 0,target REAL,weak TEXT,test_date TEXT,course INTEGER DEFAULT 0)`,
