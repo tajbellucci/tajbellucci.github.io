@@ -1,0 +1,92 @@
+/* Quill accounts: Google sign-in, invite rewards, and the owner's list. Runs on Cloudflare Pages.
+   Settings (Cloudflare dashboard, never in this file): DB (D1 database), GOOGLE_CLIENT_ID, ADMIN_EMAIL. */
+const FIRST_DAYS = 30;                       // free for every new account
+const REWARDS = [[10, 90], [2, 30]];         // [friends, extra free days], best one applies
+const DAY = 864e5, SESSION_DAYS = 180;
+const TABLES = [
+  `CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT,name TEXT,first TEXT,picture TEXT,code TEXT UNIQUE,ref TEXT,joined INTEGER,seen INTEGER,country TEXT,device TEXT,installed INTEGER DEFAULT 0,lessons INTEGER DEFAULT 0,xp INTEGER DEFAULT 0,minutes INTEGER DEFAULT 0,streak INTEGER DEFAULT 0,active_days INTEGER DEFAULT 0,mistakes INTEGER DEFAULT 0,essays INTEGER DEFAULT 0,talks INTEGER DEFAULT 0,tests INTEGER DEFAULT 0,target REAL,weak TEXT,test_date TEXT,course INTEGER DEFAULT 0)`,
+  `CREATE INDEX IF NOT EXISTS users_ref ON users(ref)`,
+  `CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,user TEXT,expires INTEGER)`,
+  `CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user)`];
+let made = null, keys = null, keysAt = 0;
+const json = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...h } });
+const go = (to, h = {}) => new Response(null, { status: 303, headers: { location: to, 'cache-control': 'no-store', ...h } });
+const cookie = (r, n) => (r.headers.get('cookie') || '').split(/;\s*/).find(x => x.startsWith(n + '='))?.slice(n.length + 1) || '';
+const hex = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(x => x.toString(16).padStart(2, '0')).join('');
+const bytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const part = s => JSON.parse(new TextDecoder().decode(bytes(s)));
+const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(x => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('');
+const isCode = s => typeof s === 'string' && /^[a-z0-9]{6}$/.test(s);
+const num = (v, max) => Math.max(0, Math.min(max, Math.round(+v) || 0));
+
+async function google(token, aud) {
+  const [h, p, s] = String(token).split('.'), head = part(h), c = part(p), now = Date.now() / 1000;
+  if (head.alg !== 'RS256') throw 0;
+  const load = async () => { keys = (await (await fetch('https://www.googleapis.com/oauth2/v3/certs')).json()).keys; keysAt = Date.now() };
+  if (!keys || Date.now() - keysAt > 36e5 || !keys.some(k => k.kid === head.kid)) await load();
+  const jwk = keys.find(k => k.kid === head.kid); if (!jwk) throw 0;
+  const key = await crypto.subtle.importKey('jwk', { kty: jwk.kty, n: jwk.n, e: jwk.e, alg: 'RS256', ext: true }, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+  if (!await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, bytes(s), new TextEncoder().encode(h + '.' + p))) throw 0;
+  if (c.aud !== aud || !['accounts.google.com', 'https://accounts.google.com'].includes(c.iss) || c.exp < now - 60 || !c.sub || c.email_verified !== true) throw 0;
+  return c;
+}
+const reward = n => REWARDS.find(([f]) => n >= f)?.[1] || 0;
+const friends = async (db, code) => {const r = await db.prepare('SELECT COUNT(*) joined,COALESCE(SUM(lessons>0),0) done FROM users WHERE ref=?').bind(code || '-').first(); return { joined: r.joined, done: r.done } };
+async function view(db, u, env) {
+  const f = await friends(db, u.code);
+  return { in: true, name: u.first || u.name, email: u.email, picture: u.picture, code: u.code, friends: f.done, waiting: f.joined - f.done, until: u.joined + (FIRST_DAYS + reward(f.done)) * DAY, owner: owner(u, env) };
+}
+const owner = (u, env) => String(env.ADMIN_EMAIL || '').toLowerCase().split(/[\s,]+/).filter(Boolean).includes(String(u.email).toLowerCase());
+
+export async function onRequest({ request: r, env, params }) {
+  const url = new URL(r.url), at = [].concat(params.path || []).join('/'), post = r.method === 'POST';
+  const on = !!(env.DB && env.GOOGLE_CLIENT_ID);
+  if (at === 'config') return json({ client: on ? env.GOOGLE_CLIENT_ID : null });
+  if (!on) return json({ error: 'off' }, 503);
+  const db = env.DB;
+  try {
+    await (made ||= db.batch(TABLES.map(t => db.prepare(t))).catch(e => { made = null; throw e }));
+
+    if (at === 'login' && post) {
+      const f = await r.formData(), t = f.get('g_csrf_token');
+      if (!t || t !== cookie(r, 'g_csrf_token')) return go('/?signin=again');
+      let c; try { c = await google(f.get('credential'), env.GOOGLE_CLIENT_ID) } catch { return go('/?signin=again') }
+      const now = Date.now(), s = [...crypto.getRandomValues(new Uint8Array(32))].map(x => x.toString(16).padStart(2, '0')).join('');
+      await db.batch([
+        db.prepare('INSERT INTO users(id,email,name,first,picture,joined,seen,country) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET email=excluded.email,name=excluded.name,first=excluded.first,picture=excluded.picture,seen=excluded.seen').bind(c.sub, c.email, c.name || '', c.given_name || '', c.picture || '', now, now, r.cf?.country || ''),
+        db.prepare('DELETE FROM sessions WHERE expires<?').bind(now),
+        db.prepare('INSERT INTO sessions VALUES(?,?,?)').bind(await hex(s), c.sub, now + SESSION_DAYS * DAY)]);
+      return go('/#me', { 'set-cookie': `__Host-quill=${s}; Path=/; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax` });
+    }
+
+    const sid = cookie(r, '__Host-quill'), hash = sid && await hex(sid);
+    const u = hash && await db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user WHERE s.hash=? AND s.expires>?').bind(hash, Date.now()).first();
+    if (post && r.headers.get('origin') !== url.origin) return json({ error: 'origin' }, 403);
+    const out = { 'set-cookie': '__Host-quill=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax' };
+    if (at === 'logout' && post) { if (hash) await db.prepare('DELETE FROM sessions WHERE hash=?').bind(hash).run(); return json({ in: false }, 200, out) }
+    if (!u) return json({ in: false }, at === 'me' ? 200 : 401);
+
+    if (at === 'me' && !post) return json(await view(db, u, env));
+    if (at === 'me') {
+      const b = await r.json().catch(() => ({})), now = Date.now();
+      if (!u.code) {                          // keep the code already shared from this device, if nobody else has it
+        for (const c of [b.code, newCode(), newCode(), newCode()]) { if (!isCode(c)) continue; try { await db.prepare('UPDATE users SET code=? WHERE id=? AND code IS NULL').bind(c, u.id).run(); u.code = c; break } catch { } }
+      }
+      if (!u.ref && isCode(b.ref) && b.ref !== u.code && now - u.joined < 7 * DAY) {
+        // the inviter must have been here first, so two friends cannot invite each other
+        await db.prepare('UPDATE users SET ref=? WHERE id=? AND EXISTS(SELECT 1 FROM users i WHERE i.code=? AND i.id<>? AND i.joined<?)').bind(b.ref, u.id, b.ref, u.id, u.joined).run();
+      }
+      const s = b.stats || {};
+      await db.prepare(`UPDATE users SET seen=?,device=?,installed=MAX(installed,?),lessons=MAX(lessons,?),xp=MAX(xp,?),minutes=MAX(minutes,?),streak=?,active_days=MAX(active_days,?),mistakes=MAX(mistakes,?),essays=MAX(essays,?),talks=MAX(talks,?),tests=MAX(tests,?),target=?,weak=?,test_date=?,course=? WHERE id=?`)
+        .bind(now, s.device === 'computer' ? 'computer' : 'phone', s.installed ? 1 : 0, num(s.lessons, 1e4), num(s.xp, 1e7), num(s.minutes, 1e6), num(s.streak, 5e3), num(s.active_days, 5e3), num(s.mistakes, 1e5), num(s.essays, 1e4), num(s.talks, 1e5), num(s.tests, 1e4), Math.min(9, Math.max(0, +s.target || 0)) || null, ['Reading', 'Listening', 'Writing', 'Speaking'].includes(s.weak) ? s.weak : null, /^\d{4}-\d\d-\d\d$/.test(s.test_date) ? s.test_date : null, num(s.course, 90), u.id).run();
+      return json(await view(db, u, env));
+    }
+    if (at === 'delete' && post) { await db.batch([db.prepare('DELETE FROM sessions WHERE user=?').bind(u.id), db.prepare('DELETE FROM users WHERE id=?').bind(u.id)]); return json({ in: false }, 200, out) }
+    if (at === 'people' && !post) {
+      if (!owner(u, env)) return json({ error: 'owner' }, 403);
+      const { results } = await db.prepare(`SELECT u.*,(SELECT COUNT(*) FROM users f WHERE f.ref=u.code) invited,(SELECT COUNT(*) FROM users f WHERE f.ref=u.code AND f.lessons>0) friends,(SELECT i.name FROM users i WHERE i.code=u.ref) invited_by FROM users u ORDER BY joined DESC LIMIT 5000`).all();
+      return json({ people: results.map(({ id, ref, code, first, ...x }) => ({ ...x, until: x.joined + (FIRST_DAYS + reward(x.friends)) * DAY })) });
+    }
+    return json({ error: 'not found' }, 404);
+  } catch (e) { console.error(e); return at === 'login' ? go('/?signin=again') : json({ error: 'server' }, 500) }
+}

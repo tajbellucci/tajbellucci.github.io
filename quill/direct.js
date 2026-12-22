@@ -14,11 +14,3 @@ window.quillConnect=()=>{Object.assign(ERR,{bad_key:'Your Claude key was not acc
 /* install */
 let ev=null;const show=()=>{const n=document.getElementById('inst');if(n)n.hidden=!ev};addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;show()});addEventListener('appinstalled',()=>{ev=null;show()});
 addEventListener('DOMContentLoaded',()=>{quillConnect();document.getElementById('inst').onclick=async()=>{if(!ev)return;ev.prompt();await ev.userChoice;ev=null;show()};show();window.QUILL_MOVED||navigator.serviceWorker?.register('sw.js')});}
-/* Invite a friend. A random code only, kept on this device. Nothing is sent anywhere until accounts exist. */
-{const g=k=>{try{return localStorage.getItem(k)||''}catch{return''}},w=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
-let me=g('quill:code');if(!me){me=[...crypto.getRandomValues(new Uint8Array(6))].map(x=>'abcdefghjkmnpqrstuvwxyz23456789'[x%31]).join('');w('quill:code',me)}
-const from=new URLSearchParams(location.search).get('ref')||'';if(/^[a-z0-9]{6}$/.test(from)&&from!==me&&!g('quill:from'))w('quill:from',from);
-if(from)history.replaceState(null,'',location.pathname+location.hash);
-const link=location.origin+location.pathname+'?ref='+me,msg='I am using Quill for daily IELTS practice. It is free, and it turns my mistakes into short lessons. Try one: ';
-addEventListener('DOMContentLoaded',()=>{const d=document.getElementById('invite');d.hidden=false;d.innerHTML='<div class="nextT aqua"><div><h2>Study with a friend</h2><p>Know someone preparing for IELTS? Send them Quill. It is free.</p></div><button type="button" class="go" id="ivB">Share Quill</button></div>';
-document.getElementById('ivB').onclick=async()=>{if(navigator.share){try{await navigator.share({title:'Quill IELTS practice',text:msg,url:link})}catch{}return}try{await navigator.clipboard.writeText(msg+link);toast('Copied. Paste it in a message.')}catch{toast(link)}}})}
