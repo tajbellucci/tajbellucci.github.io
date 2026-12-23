@@ -1,6 +1,9 @@
-const V='quill-5abe3e266b',CORE=["./", "index.html", "manifest.webmanifest", "icon-192.png", "direct.js", "account.js", "bank.js", "boot.js", "core.js", "crash.js", "data.js", "form.js", "friends.js", "game.js", "levels.js", "mark-worker.js", "mark.js", "practice.js", "questions.js", "remind.js", "stage.js", "studio.js", "write.js", "speech/worker.js", "speech/engine.js", "speech/ort.js", "speech/ort-glue.js", "speech/tokens.json"];
+const V='quill-8a92b5bc80',CORE=["./", "index.html", "manifest.webmanifest", "icon-192.png", "direct.js", "account.js", "bank.js", "boot.js", "core.js", "crash.js", "data.js", "form.js", "friends.js", "game.js", "levels.js", "mark-worker.js", "mark.js", "practice.js", "questions.js", "remind.js", "stage.js", "studio.js", "write.js", "speech/worker.js", "speech/engine.js", "speech/ort.js", "speech/ort-glue.js", "speech/tokens.json"];
 self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(CORE.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('quill-')&&x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
+/* A new version takes over: ask each open page to refresh. An old page that cannot answer is refreshed from here. */
+const ask=c=>new Promise(r=>{const m=new MessageChannel(),t=setTimeout(()=>r(false),1500);m.port1.onmessage=()=>{clearTimeout(t);r(true)};c.postMessage({quill:'new'},[m.port2])});
+self.addEventListener('activate',e=>e.waitUntil((async()=>{const old=(await caches.keys()).filter(x=>x.startsWith('quill-')&&x!==V);await Promise.all(old.map(x=>caches.delete(x)));await self.clients.claim();if(!old.length)return;
+  for(const c of await self.clients.matchAll({type:'window'}))if(!/\/(people|privacy)/.test(new URL(c.url).pathname))ask(c).then(ok=>ok||c.navigate(c.url).catch(()=>{}))})()));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET')return;
   if(/fonts\.(googleapis|gstatic)\.com$/.test(u.hostname))return e.respondWith(caches.open('fonts').then(async c=>await c.match(e.request)||fetch(e.request).then(r=>{c.put(e.request,r.clone());return r})));
   if(u.origin!==location.origin||u.pathname.endsWith('.bin')||/\/(api\/|people|privacy)/.test(u.pathname))return;
