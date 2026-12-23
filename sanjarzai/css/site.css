@@ -270,7 +270,8 @@ dialog.film{position:fixed;inset:0;width:100%;max-width:none;height:100dvh;max-h
 dialog.film[open]{animation:none;opacity:1}dialog.film::backdrop{background:none}
 html:has(.film[open]){overflow:hidden}
 .fbox{position:absolute;inset:0;background:#066948;transition:background .4s}
-.film video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:0 25%;cursor:pointer}
+.film video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:0 25%;pointer-events:none}
+.film{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.fbox{cursor:pointer}
 .film .ftop{position:absolute;z-index:3;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:max(16px,2.4vmin) var(--gut);pointer-events:none}.film .fx{pointer-events:auto}
 .film .brand b,.film .brand span{color:#fff}.film .brand{font-size:inherit}
 .film:not(.keys) :focus-visible{outline:none}

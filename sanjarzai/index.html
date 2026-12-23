@@ -12,13 +12,13 @@
 <meta property="og:url" content="https://tajbellucci.github.io/sanjarzai/"><meta property="og:image" content="https://tajbellucci.github.io/sanjarzai/img/share.jpg">
 <meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#ffffff">
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/site.css?v=5">
+<link rel="stylesheet" href="css/site.css?v=6">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "ProfessionalService", "name": "Sanjarzai Consultancy", "slogan": "Education Worldwide", "url": "https://www.sanjarzaiconsultancy.com/", "image": "https://www.sanjarzaiconsultancy.com/img/share.jpg", "telephone": "+92-335-2825380", "email": "ssanjarzai@gmail.com", "employee": {"@type": "Person", "name": "Saddam Ali Sanjarzai", "jobTitle": "Chief Executive Officer"}, "address": {"@type": "PostalAddress", "streetAddress": "Street 1, Sadarbar Lane, in front of Nomania Masjid, near Gareeb Shah, Mewa Shah Road, Lyari", "addressLocality": "Karachi", "addressCountry": "PK"}, "makesOffer": [{"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Study visa services"}}, {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Airline tickets"}}, {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Document attestations"}}, {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Tourism activities"}}, {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Global visa assistance"}}, {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Passport renewal"}}, {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "Insurance and security"}}]}</script>
 </head>
 <body>
 <dialog class="film teal" id="film" aria-labelledby="film-h">
 <div class="fbox" data-lenis-prevent>
-<video id="film-v" playsinline preload="none" poster="video/poster.jpg" tabindex="-1" aria-label="Sanjarzai Consultancy film, in Urdu"></video>
+<video id="film-v" playsinline controlslist="nodownload noremoteplayback" disablepictureinpicture disableremoteplayback draggable="false" preload="none" poster="video/poster.jpg" tabindex="-1" aria-label="Sanjarzai Consultancy film, in Urdu"></video>
 <button class="fgo" type="button" data-film="play" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 100 100"><path d="M36 24v52l42-26z"/></svg></button>
 <div class="ftop"><span class="brand"><svg class="mark" viewBox="85 95 880 890" aria-hidden="true"><path fill="#079871" d="M409 124A432 432 0 0 0 96 590H409V845A326 326 0 0 1 238 695H122A432 432 0 0 0 409 956L511 810V487H203A326 326 0 0 1 409 235V382H511V270Z"/><path fill="#c27a17" d="M641 124A432 432 0 0 1 928 385H812A326 326 0 0 0 641 235V845A326 326 0 0 0 812 695H928A432 432 0 0 1 641 956L539 810V270Z"/><path fill="#14110d" d="M433 118A432 432 0 0 1 617 118L525 238ZM433 962A432 432 0 0 0 617 962L525 842Z"/></svg><b>Sanjarzai <span>Consultancy</span></b></span><button class="btn fx" type="button" data-film="close"><span id="film-x">Close</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16"/></svg></button></div>
 <h2 id="film-h">Watch your papers take flight</h2>
@@ -51,9 +51,11 @@
   }
   function toggle(){v.paused?play():v.pause()}
   var act={play:play,pause:toggle,full:full,close:function(){d.close()},mute:function(){v.muted=!v.muted}};
-  d.addEventListener('click',function(e){var b=e.target.closest('[data-film]');if(b)act[b.dataset.film]();else if(e.target===v)d.dataset.state==='idle'?play():toggle()});
+  d.addEventListener('click',function(e){var b=e.target.closest('[data-film]');if(b)act[b.dataset.film]();else if(e.target===box)d.dataset.state==='idle'?play():toggle()});
   d.addEventListener('close',function(){clearTimeout(timer);v.pause();if(v.readyState)v.currentTime=0;if(document.fullscreenElement)document.exitFullscreen()});
   d.addEventListener('keydown',function(){d.classList.add('keys')});
+  // no long-press or right-click menu, so the browser never offers to save the film (site.css also keeps pointers off the video itself)
+  d.addEventListener('contextmenu',function(e){e.preventDefault()});
   v.onplaying=function(){d.classList.remove('wait');$('film-p').textContent='Pause';if(!raf)tick()};
   v.onpause=function(){$('film-p').textContent='Play'};
   v.onwaiting=function(){d.classList.add('wait')};
