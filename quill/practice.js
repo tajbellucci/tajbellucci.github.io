@@ -2,7 +2,7 @@
 /* tests */
 let skill=ls.get('skill','Reading'),picks=null,res=null;
 const RB=[[39,9],[37,8.5],[35,8],[33,7.5],[30,7],[27,6.5],[23,6],[19,5.5],[15,5]],LB=[[39,9],[37,8.5],[35,8],[32,7.5],[30,7],[26,6.5],[23,6],[18,5.5],[16,5]],bandOf=(n,s)=>(s==='Listening'?LB:RB).find(x=>n>=x[0])?.[1]??'below 5';
-function drawSkill(){$('skill').innerHTML=['Reading','Listening'].map(s=>`<button type="button" data-s="${s}" aria-pressed="${s===skill}">${s}</button>`).join('');$('tStart').textContent=skill==='Reading'?'Start 60 minutes':'Start 30 minutes'}
+function drawSkill(){$('skill').innerHTML=['Reading','Listening'].map(s=>`<button type="button" data-s="${s}" aria-pressed="${s===skill}">${s}</button>`).join('');$('tStart').textContent=skill==='Reading'?'Start 60 minutes':'Start 30 minutes';if(typeof stage==='function'&&stageV==='test')stage()}
 $('skill').onclick=e=>{if(e.target.dataset.s){skill=e.target.dataset.s;ls.set('skill',skill);drawSkill()}};$('tStart').onclick=()=>timer(skill==='Reading'?60:30,skill+' test',skill==='Reading'?'read':'listen');
 function parse(s){const o={};for(const p of s.split(/[,;\n]+/)){const m=p.match(/^\s*(\d{1,2})\s*[.):\-]?\s*(.*?)\s*$/);if(m&&+m[1]>0&&+m[1]<=40)o[+m[1]]=m[2]}return o}
 const norm=s=>{s=String(s||'').toLowerCase().replace(/[.'’]/g,'').replace(/\s+/g,' ').trim();return{ng:'not given','n g':'not given',y:'yes',n:'no',t:'true'}[s]||s};
