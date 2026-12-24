@@ -1,0 +1,17 @@
+# Checks that Quill is up. If it fails, GitHub emails the owner of this repo.
+name: Is Quill up
+on:
+  schedule: [{cron: '23 * * * *'}]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          for i in 1 2 3; do
+            if curl -fsS --max-time 20 https://quill.verticalguild.com/ | grep -q 'Quill' && curl -fsS --max-time 20 https://quill.verticalguild.com/api/health | grep -q '"ok":true'; then echo "Quill is up"; exit 0; fi
+            sleep 60
+          done
+          echo "::error::Quill or its database did not answer 3 times"; exit 1

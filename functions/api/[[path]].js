@@ -18,11 +18,13 @@ const TABLES = [
   // feedback: what the person wrote, plus the page, version and device type
   `CREATE TABLE IF NOT EXISTS feedback(id TEXT PRIMARY KEY,at INTEGER,kind TEXT,message TEXT,email TEXT,user TEXT,screen TEXT,version TEXT,device TEXT,error TEXT,done INTEGER DEFAULT 0)`,
   `CREATE INDEX IF NOT EXISTS feedback_at ON feedback(at)`,
-  `CREATE INDEX IF NOT EXISTS feedback_done ON feedback(done)`];
+  `CREATE INDEX IF NOT EXISTS feedback_done ON feedback(done)`,
+  // visits: one anonymous count per device per day
+  `CREATE TABLE IF NOT EXISTS visits(day TEXT,country TEXT,kind TEXT,n INTEGER,PRIMARY KEY(day,country,kind))`];
 const ASK = {
   age: ['18-24', '25-34', '35-44', '45+', 'no'], gender: ['woman', 'man', 'other', 'no'], place: ['city', 'town', 'village', 'no'],
   job: ['student', 'working', 'looking', 'home', 'other', 'no'], goal: ['study', 'work', 'move', 'local', 'other', 'no'], coaching: ['yes', 'hard', 'couldnt', 'unneeded', 'no'] };
-const FB = ['broken', 'confusing', 'idea', 'like'], FB_HOUR = 20, FB_DAY = 500;   // feedback limits: per network per hour, and for everyone per day
+const FB = ['broken', 'confusing', 'idea', 'like'], FB_HOUR = 20, FB_DAY = 500, VISITS_HOUR = 300;   // feedback limits: per network per hour, and for everyone per day
 const SMALL = 5;                             // groups smaller than this are never shown as a number
 let made = null, keys = null, keysAt = 0;
 const json = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...h } });
@@ -64,6 +66,16 @@ export async function onRequest({ request: r, env, params }) {
   const db = env.DB;
   try {
     await (made ||= db.batch(TABLES.map(t => db.prepare(t))).catch(e => { made = null; throw e }));
+
+    if (at === 'health') { await db.prepare('SELECT COUNT(*) n FROM sessions WHERE expires<0').first(); return json({ ok: true }) }
+    if (at === 'visit' && post) {            // no name, no id: only adds one to today's count
+      if (r.headers.get('origin') !== url.origin) return json({ error: 'origin' }, 403);
+      const b = await r.json().catch(() => ({})), day = new Date().toISOString().slice(0, 10), net = 'v' + (await hex('quill' + day + (r.headers.get('cf-connecting-ip') || ''))).slice(0, 24);
+      if ((await db.prepare('SELECT COUNT(*) n FROM signups WHERE net=?').bind(net).first()).n >= VISITS_HOUR) return json({ ok: false }, 429);
+      const add = k => db.prepare('INSERT INTO visits VALUES(?,?,?,1) ON CONFLICT(day,country,kind) DO UPDATE SET n=n+1').bind(day, r.cf?.country || '', k);
+      await db.batch([db.prepare('DELETE FROM signups WHERE at<?').bind(Date.now() - 36e5), db.prepare('INSERT INTO signups VALUES(?,?)').bind(net, Date.now()), add(b.old ? 'back' : 'new'), ...(b.app ? [add('app')] : [])]);
+      return json({ ok: true });
+    }
 
     if (at === 'login' && post) {
       const f = await r.formData(), t = f.get('g_csrf_token');
@@ -156,6 +168,16 @@ export async function onRequest({ request: r, env, params }) {
       return json({ all, answered: an.n, fixed: an.fixed, groups: out, countries: { n: land.length, list: land.map(x => [x.v, cut(x.n)]) }, confidence: c.n < SMALL ? { n: c.n } : { ...c, gap: Math.round(c.gap / DAY) }, small: SMALL });
     }
     if (at === 'delete' && post) { await db.batch([db.prepare('DELETE FROM feedback WHERE user=?').bind(u.id), db.prepare('DELETE FROM about WHERE user=?').bind(u.id), db.prepare('DELETE FROM sessions WHERE user=?').bind(u.id), db.prepare('DELETE FROM users WHERE id=?').bind(u.id)]); return json({ in: false }, 200, out) }
+    if (at === 'visits' && !post) {
+      if (!owner(u, env)) return json({ error: 'owner' }, 403);
+      return json({ list: (await db.prepare('SELECT day,country,kind,n FROM visits WHERE day>=? ORDER BY day').bind(new Date(Date.now() - 90 * DAY).toISOString().slice(0, 10)).all()).results });
+    }
+    if (at === 'backup' && !post) {          // a full copy for the owner. Sign-in sessions are left out on purpose
+      if (!owner(u, env)) return json({ error: 'owner' }, 403);
+      const o = { made: new Date().toISOString(), tables: {} };
+      for (const t of ['users', 'about', 'feedback', 'visits']) o.tables[t] = (await db.prepare(`SELECT * FROM ${t}`).all()).results;
+      return json(o);
+    }
     if (at === 'people' && !post) {
       if (!owner(u, env)) return json({ error: 'owner' }, 403);
       const { results } = await db.prepare(`SELECT u.*,(SELECT COUNT(*) FROM users f WHERE f.ref=u.code) invited,(SELECT COUNT(*) FROM users f WHERE f.ref=u.code AND f.lessons>0) friends,(SELECT i.name FROM users i WHERE i.code=u.ref) invited_by FROM users u ORDER BY joined DESC LIMIT 5000`).all();
