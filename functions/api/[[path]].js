@@ -66,7 +66,10 @@ export async function onRequest({ request: r, env, params }) {
   if (!on) return json({ error: 'off' }, 503);
   const db = env.DB;
   try {
-    await (made ||= db.batch(TABLES.map(t => db.prepare(t))).catch(e => { made = null; throw e }));
+    // small requests only, so nobody can keep the server busy with huge ones
+    if (post && +(r.headers.get('content-length') || 0) > 2e4) return json({ error: 'big' }, 413);
+    // the last table tells us that all of them exist. They are created once, on the very first request
+    await (made ||= db.prepare('SELECT 1 FROM visits LIMIT 1').first().catch(() => db.batch(TABLES.map(t => db.prepare(t)))).catch(e => { made = null; throw e }));
 
     if (at === 'health') { await db.prepare('SELECT COUNT(*) n FROM sessions WHERE expires<0').first(); return json({ ok: true }) }
     if (at === 'visit' && post) {            // no name, no id: only adds one to today's count
