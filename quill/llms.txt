@@ -3,7 +3,7 @@
 > Quill is a free IELTS practice app by Vertical Guild. It gives feedback on spoken answers (fluency, vocabulary, grammar, pronunciation) and works offline in the browser. No sign up is needed. It gives practice feedback, not official IELTS scores.
 
 - Website: https://quill.verticalguild.com/
-- App: https://quill.verticalguild.com/?app
+- App: https://app.quill.verticalguild.com/
 - Email: hello@verticalguild.com
 
 ## Questions and answers

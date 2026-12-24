@@ -60,8 +60,9 @@ const owner = (u, env) => String(env.ADMIN_EMAIL || '').toLowerCase().split(/[\s
 
 export async function onRequest({ request: r, env, params }) {
   const url = new URL(r.url), at = [].concat(params.path || []).join('/'), post = r.method === 'POST';
+  const GOOGLE_KNOWS_APP = false; // turn on when app.quill.verticalguild.com is in the Google sign-in client
   const on = !!(env.DB && env.GOOGLE_CLIENT_ID);
-  if (at === 'config') return json({ client: on ? env.GOOGLE_CLIENT_ID : null });
+  if (at === 'config') return json({ client: on && (GOOGLE_KNOWS_APP || url.hostname !== 'app.quill.verticalguild.com') ? env.GOOGLE_CLIENT_ID : null });
   if (!on) return json({ error: 'off' }, 503);
   const db = env.DB;
   try {
