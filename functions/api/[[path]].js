@@ -10,7 +10,13 @@ const TABLES = [
   `CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user)`,
   `CREATE TABLE IF NOT EXISTS signups(net TEXT,at INTEGER)`,
   `CREATE INDEX IF NOT EXISTS signups_net ON signups(net,at)`,
-  `CREATE TABLE IF NOT EXISTS errors(at INTEGER,route TEXT,message TEXT)`];
+  `CREATE TABLE IF NOT EXISTS errors(at INTEGER,route TEXT,message TEXT)`,
+  // optional answers, kept apart from names and emails, and only after a clear yes
+  `CREATE TABLE IF NOT EXISTS about(user TEXT PRIMARY KEY,agreed INTEGER,updated INTEGER,age TEXT,gender TEXT,place TEXT,job TEXT,goal TEXT,coaching TEXT,conf0 INTEGER,conf0_at INTEGER,conf1 INTEGER,conf1_at INTEGER,fixed INTEGER DEFAULT 0)`];
+const ASK = {
+  age: ['18-24', '25-34', '35-44', '45+', 'no'], gender: ['woman', 'man', 'other', 'no'], place: ['city', 'town', 'village', 'no'],
+  job: ['student', 'working', 'looking', 'home', 'other', 'no'], goal: ['study', 'work', 'move', 'local', 'other', 'no'], coaching: ['yes', 'hard', 'couldnt', 'unneeded', 'no'] };
+const SMALL = 5;                             // groups smaller than this are never shown as a number
 let made = null, keys = null, keysAt = 0;
 const json = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...h } });
 const go = (to, h = {}) => new Response(null, { status: 303, headers: { location: to, 'cache-control': 'no-store', ...h } });
@@ -38,7 +44,7 @@ const reward = n => REWARDS.find(([f]) => n >= f)?.[1] || 0;
 const friends = async (db, code) => {const r = await db.prepare('SELECT COUNT(*) joined,COALESCE(SUM(lessons>0),0) done FROM users WHERE ref=?').bind(code || '-').first(); return { joined: r.joined, done: r.done } };
 async function view(db, u, env) {
   const f = await friends(db, u.code);
-  return { in: true, name: u.first || u.name, email: u.email, picture: u.picture, code: u.code, friends: f.done, waiting: f.joined - f.done, until: u.joined + (FIRST_DAYS + reward(f.done)) * DAY, owner: owner(u, env) };
+  return { in: true, name: u.first || u.name, email: u.email, picture: u.picture, code: u.code, friends: f.done, waiting: f.joined - f.done, until: u.joined + (FIRST_DAYS + reward(f.done)) * DAY, owner: owner(u, env), about: !!await db.prepare('SELECT 1 x FROM about WHERE user=?').bind(u.id).first() };
 }
 const owner = (u, env) => String(env.ADMIN_EMAIL || '').toLowerCase().split(/[\s,]+/).filter(Boolean).includes(String(u.email).toLowerCase());
 
@@ -96,7 +102,30 @@ export async function onRequest({ request: r, env, params }) {
         .bind(now, s.device === 'computer' ? 'computer' : 'phone', s.installed ? 1 : 0, num(s.lessons, 1e4), num(s.xp, 1e7), num(s.minutes, 1e6), num(s.streak, 5e3), num(s.active_days, 5e3), num(s.mistakes, 1e5), num(s.essays, 1e4), num(s.talks, 1e5), num(s.tests, 1e4), Math.min(9, Math.max(0, +s.target || 0)) || null, ['Reading', 'Listening', 'Writing', 'Speaking'].includes(s.weak) ? s.weak : null, /^\d{4}-\d\d-\d\d$/.test(s.test_date) ? s.test_date : null, num(s.course, 90), u.id).run();
       return json(await view(db, u, env));
     }
-    if (at === 'delete' && post) { await db.batch([db.prepare('DELETE FROM sessions WHERE user=?').bind(u.id), db.prepare('DELETE FROM users WHERE id=?').bind(u.id)]); return json({ in: false }, 200, out) }
+    if (at === 'about' && post) {
+      const b = await r.json().catch(() => ({})), now = Date.now(), pick = k => ASK[k].includes(b[k]) ? b[k] : null, c = v => [1, 2, 3, 4, 5].includes(v) ? v : null, t = v => Number.isFinite(v) && v > 16e11 && v <= now + DAY ? Math.round(v) : null;
+      if (b.remove) { await db.prepare('DELETE FROM about WHERE user=?').bind(u.id).run(); return json({ about: false }) }
+      if (b.under18) return json({ about: false });            // nothing is saved for people under 18
+      if (b.agree === true) {
+        const v = Object.keys(ASK).map(pick);
+        if (!v[0]) return json({ error: 'age' }, 400);
+        await db.prepare('INSERT INTO about(user,agreed,updated,age,gender,place,job,goal,coaching) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(user) DO UPDATE SET updated=excluded.updated,age=excluded.age,gender=excluded.gender,place=excluded.place,job=excluded.job,goal=excluded.goal,coaching=excluded.coaching').bind(u.id, now, now, ...v).run();
+      }
+      // confidence and fixed mistakes are added only for people who agreed
+      const x = await db.prepare('UPDATE about SET conf0=COALESCE(conf0,?),conf0_at=COALESCE(conf0_at,?),conf1=COALESCE(?,conf1),conf1_at=COALESCE(?,conf1_at),fixed=MAX(fixed,?) WHERE user=? RETURNING user').bind(c(b.conf0), c(b.conf0) && t(b.conf0_at), c(b.conf1), c(b.conf1) && t(b.conf1_at), num(b.fixed, 1e5), u.id).first();
+      return json({ about: !!x });
+    }
+    if (at === 'impact' && !post) {          // group totals only, no names
+      if (!owner(u, env)) return json({ error: 'owner' }, 403);
+      const cut = n => n && n < SMALL ? null : n, out = {};
+      for (const k of Object.keys(ASK)) out[k] = Object.fromEntries((await db.prepare(`SELECT ${k} v,COUNT(*) n FROM about WHERE ${k} IS NOT NULL GROUP BY ${k}`).all()).results.map(x => [x.v, cut(x.n)]));
+      const land = (await db.prepare("SELECT country v,COUNT(*) n FROM users WHERE country<>'' GROUP BY country ORDER BY n DESC").all()).results;
+      const all = await db.prepare('SELECT COUNT(*) people,COALESCE(SUM(active_days>1),0) back,COALESCE(SUM(minutes),0) minutes,COALESCE(SUM(talks),0) talks,COALESCE(SUM(essays),0) essays,COALESCE(SUM(lessons),0) lessons,COALESCE(SUM(mistakes),0) mistakes FROM users').first();
+      const an = await db.prepare('SELECT COUNT(*) n,COALESCE(SUM(fixed),0) fixed FROM about').first();
+      const c = await db.prepare('SELECT COUNT(*) n,AVG(conf0) a,AVG(conf1) b,SUM(conf0>=4) a4,SUM(conf1>=4) b4,SUM(conf1>conf0) up,AVG(conf1_at-conf0_at) gap FROM about WHERE conf0 IS NOT NULL AND conf1 IS NOT NULL').first();
+      return json({ all, answered: an.n, fixed: an.fixed, groups: out, countries: { n: land.length, list: land.map(x => [x.v, cut(x.n)]) }, confidence: c.n < SMALL ? { n: c.n } : { ...c, gap: Math.round(c.gap / DAY) }, small: SMALL });
+    }
+    if (at === 'delete' && post) { await db.batch([db.prepare('DELETE FROM about WHERE user=?').bind(u.id), db.prepare('DELETE FROM sessions WHERE user=?').bind(u.id), db.prepare('DELETE FROM users WHERE id=?').bind(u.id)]); return json({ in: false }, 200, out) }
     if (at === 'people' && !post) {
       if (!owner(u, env)) return json({ error: 'owner' }, 403);
       const { results } = await db.prepare(`SELECT u.*,(SELECT COUNT(*) FROM users f WHERE f.ref=u.code) invited,(SELECT COUNT(*) FROM users f WHERE f.ref=u.code AND f.lessons>0) friends,(SELECT i.name FROM users i WHERE i.code=u.ref) invited_by FROM users u ORDER BY joined DESC LIMIT 5000`).all();
