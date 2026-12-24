@@ -8,8 +8,10 @@ const TABLES = [
   `CREATE INDEX IF NOT EXISTS users_ref ON users(ref)`,
   `CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,user TEXT,expires INTEGER)`,
   `CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user)`,
+  `CREATE INDEX IF NOT EXISTS sessions_expires ON sessions(expires)`,
   `CREATE TABLE IF NOT EXISTS signups(net TEXT,at INTEGER)`,
   `CREATE INDEX IF NOT EXISTS signups_net ON signups(net,at)`,
+  `CREATE INDEX IF NOT EXISTS signups_at ON signups(at)`,
   `CREATE TABLE IF NOT EXISTS errors(at INTEGER,route TEXT,message TEXT)`,
   // optional answers, kept apart from names and emails, and only after a clear yes
   `CREATE TABLE IF NOT EXISTS about(user TEXT PRIMARY KEY,agreed INTEGER,updated INTEGER,age TEXT,gender TEXT,place TEXT,job TEXT,goal TEXT,coaching TEXT,conf0 INTEGER,conf0_at INTEGER,conf1 INTEGER,conf1_at INTEGER,fixed INTEGER DEFAULT 0)`];
