@@ -14,10 +14,15 @@ const TABLES = [
   `CREATE INDEX IF NOT EXISTS signups_at ON signups(at)`,
   `CREATE TABLE IF NOT EXISTS errors(at INTEGER,route TEXT,message TEXT)`,
   // optional answers, kept apart from names and emails, and only after a clear yes
-  `CREATE TABLE IF NOT EXISTS about(user TEXT PRIMARY KEY,agreed INTEGER,updated INTEGER,age TEXT,gender TEXT,place TEXT,job TEXT,goal TEXT,coaching TEXT,conf0 INTEGER,conf0_at INTEGER,conf1 INTEGER,conf1_at INTEGER,fixed INTEGER DEFAULT 0)`];
+  `CREATE TABLE IF NOT EXISTS about(user TEXT PRIMARY KEY,agreed INTEGER,updated INTEGER,age TEXT,gender TEXT,place TEXT,job TEXT,goal TEXT,coaching TEXT,conf0 INTEGER,conf0_at INTEGER,conf1 INTEGER,conf1_at INTEGER,fixed INTEGER DEFAULT 0)`,
+  // feedback: what the person wrote, plus the page, version and device type
+  `CREATE TABLE IF NOT EXISTS feedback(id TEXT PRIMARY KEY,at INTEGER,kind TEXT,message TEXT,email TEXT,user TEXT,screen TEXT,version TEXT,device TEXT,error TEXT,done INTEGER DEFAULT 0)`,
+  `CREATE INDEX IF NOT EXISTS feedback_at ON feedback(at)`,
+  `CREATE INDEX IF NOT EXISTS feedback_done ON feedback(done)`];
 const ASK = {
   age: ['18-24', '25-34', '35-44', '45+', 'no'], gender: ['woman', 'man', 'other', 'no'], place: ['city', 'town', 'village', 'no'],
   job: ['student', 'working', 'looking', 'home', 'other', 'no'], goal: ['study', 'work', 'move', 'local', 'other', 'no'], coaching: ['yes', 'hard', 'couldnt', 'unneeded', 'no'] };
+const FB = ['broken', 'confusing', 'idea', 'like'], FB_HOUR = 20, FB_DAY = 500;   // feedback limits: per network per hour, and for everyone per day
 const SMALL = 5;                             // groups smaller than this are never shown as a number
 let made = null, keys = null, keysAt = 0;
 const json = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...h } });
@@ -46,7 +51,8 @@ const reward = n => REWARDS.find(([f]) => n >= f)?.[1] || 0;
 const friends = async (db, code) => {const r = await db.prepare('SELECT COUNT(*) joined,COALESCE(SUM(lessons>0),0) done FROM users WHERE ref=?').bind(code || '-').first(); return { joined: r.joined, done: r.done } };
 async function view(db, u, env) {
   const f = await friends(db, u.code);
-  return { in: true, name: u.first || u.name, email: u.email, picture: u.picture, code: u.code, friends: f.done, waiting: f.joined - f.done, until: u.joined + (FIRST_DAYS + reward(f.done)) * DAY, owner: owner(u, env), about: !!await db.prepare('SELECT 1 x FROM about WHERE user=?').bind(u.id).first() };
+  const own = owner(u, env);
+  return { in: true, ...(own ? { fb: (await db.prepare('SELECT COUNT(*) n FROM feedback WHERE done=0').first()).n } : {}), name: u.first || u.name, email: u.email, picture: u.picture, code: u.code, friends: f.done, waiting: f.joined - f.done, until: u.joined + (FIRST_DAYS + reward(f.done)) * DAY, owner: own, about: !!await db.prepare('SELECT 1 x FROM about WHERE user=?').bind(u.id).first() };
 }
 const owner = (u, env) => String(env.ADMIN_EMAIL || '').toLowerCase().split(/[\s,]+/).filter(Boolean).includes(String(u.email).toLowerCase());
 
@@ -82,7 +88,29 @@ export async function onRequest({ request: r, env, params }) {
     if (post && r.headers.get('origin') !== url.origin) return json({ error: 'origin' }, 403);
     const out = { 'set-cookie': '__Host-quill=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax' };
     if (at === 'logout' && post) { if (hash) await db.prepare('DELETE FROM sessions WHERE hash=?').bind(hash).run(); return json({ in: false }, 200, out) }
+    if (at === 'feedback' && post) {         // open to everyone, with limits. No sign-in needed
+      const b = await r.json().catch(() => ({})), now = Date.now(), s = (v, n) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').trim().slice(0, n), msg = s(b.message, 1000);
+      if (!FB.includes(b.kind) || !/^[\w-]{8,40}$/.test(b.id || '') || (msg.length < 3 && b.kind !== 'like')) return json({ error: 'bad' }, 400);
+      const net = 'f' + (await hex('quill' + (r.headers.get('cf-connecting-ip') || ''))).slice(0, 24);
+      await db.prepare('DELETE FROM signups WHERE at<?').bind(now - 36e5).run();
+      if ((await db.prepare('SELECT COUNT(*) n FROM signups WHERE net=?').bind(net).first()).n >= FB_HOUR) return json({ error: 'busy' }, 429);
+      if ((await db.prepare('SELECT COUNT(*) n FROM feedback WHERE at>?').bind(now - DAY).first()).n >= FB_DAY) return json({ error: 'busy' }, 429);
+      const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s(b.email, 120)) ? s(b.email, 120) : '';
+      await db.batch([db.prepare('INSERT INTO signups VALUES(?,?)').bind(net, now),
+        db.prepare('INSERT INTO feedback(id,at,kind,message,email,user,screen,version,device,error) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(b.id, now, b.kind, msg, email, u && email && email.toLowerCase() === String(u.email).toLowerCase() ? u.id : null, s(b.screen, 20), s(b.version, 20), s(b.device, 120), s(b.error, 200))]);
+      return json({ ok: true });
+    }
     if (!u) return json({ in: false }, at === 'me' ? 200 : 401);
+    if (at === 'feedback') {
+      if (!owner(u, env)) return json({ error: 'owner' }, 403);
+      return json({ list: (await db.prepare('SELECT id,at,kind,message,email,screen,version,device,error,done FROM feedback ORDER BY at DESC LIMIT 500').all()).results });
+    }
+    if ((at === 'feedback/done' || at === 'feedback/delete') && post) {
+      if (!owner(u, env)) return json({ error: 'owner' }, 403);
+      const b = await r.json().catch(() => ({})), id = String(b.id || '');
+      await (at === 'feedback/done' ? db.prepare('UPDATE feedback SET done=? WHERE id=?').bind(b.done ? 1 : 0, id) : db.prepare('DELETE FROM feedback WHERE id=?').bind(id)).run();
+      return json({ ok: true });
+    }
 
     if (at === 'me' && !post) {                // a session in use is renewed, an unused one ends
       const h = {};
@@ -127,7 +155,7 @@ export async function onRequest({ request: r, env, params }) {
       const c = await db.prepare('SELECT COUNT(*) n,AVG(conf0) a,AVG(conf1) b,SUM(conf0>=4) a4,SUM(conf1>=4) b4,SUM(conf1>conf0) up,AVG(conf1_at-conf0_at) gap FROM about WHERE conf0 IS NOT NULL AND conf1 IS NOT NULL').first();
       return json({ all, answered: an.n, fixed: an.fixed, groups: out, countries: { n: land.length, list: land.map(x => [x.v, cut(x.n)]) }, confidence: c.n < SMALL ? { n: c.n } : { ...c, gap: Math.round(c.gap / DAY) }, small: SMALL });
     }
-    if (at === 'delete' && post) { await db.batch([db.prepare('DELETE FROM about WHERE user=?').bind(u.id), db.prepare('DELETE FROM sessions WHERE user=?').bind(u.id), db.prepare('DELETE FROM users WHERE id=?').bind(u.id)]); return json({ in: false }, 200, out) }
+    if (at === 'delete' && post) { await db.batch([db.prepare('DELETE FROM feedback WHERE user=?').bind(u.id), db.prepare('DELETE FROM about WHERE user=?').bind(u.id), db.prepare('DELETE FROM sessions WHERE user=?').bind(u.id), db.prepare('DELETE FROM users WHERE id=?').bind(u.id)]); return json({ in: false }, 200, out) }
     if (at === 'people' && !post) {
       if (!owner(u, env)) return json({ error: 'owner' }, 403);
       const { results } = await db.prepare(`SELECT u.*,(SELECT COUNT(*) FROM users f WHERE f.ref=u.code) invited,(SELECT COUNT(*) FROM users f WHERE f.ref=u.code AND f.lessons>0) friends,(SELECT i.name FROM users i WHERE i.code=u.ref) invited_by FROM users u ORDER BY joined DESC LIMIT 5000`).all();

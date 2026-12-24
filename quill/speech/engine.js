@@ -23,7 +23,7 @@ export function features(pcm){
   return{data:out,T,db}}
 
 let sess=null,ort=null,TOK=[],RANK=new Map();
-export async function init(o,model,tokens){ort=o;TOK=tokens;tokens.forEach((t,i)=>RANK.set(t,i));sess=await ort.InferenceSession.create(model,{executionProviders:['wasm']})}
+export async function init(o,model,tokens){ort=o;TOK=tokens;RANK=new Map();tokens.forEach((t,i)=>RANK.set(t,i));sess=await ort.InferenceSession.create(model,{executionProviders:['wasm']})}
 async function logits(pcm){const f=features(pcm),r=await sess.run({audio_signal:new ort.Tensor('float32',f.data,[1,MEL,f.T]),length:new ort.Tensor('int64',BigInt64Array.from([BigInt(f.T)]),[1])});const l=r.logprobs;return{p:l.data,T:l.dims[1],V:l.dims[2],db:f.db}}
 export const clean=s=>s.toLowerCase().replace(/[’]/g,"'").replace(/[^a-z' ]+/g,' ').replace(/\s+/g,' ').trim();
 export function encode(word){let a=['▁',...word];for(;;){let best=1e9,at=-1;for(let i=0;i<a.length-1;i++){const r=RANK.get(a[i]+a[i+1]);if(r!==undefined&&r<best){best=r;at=i}}if(at<0)break;a.splice(at,2,a[at]+a[at+1])}return a.map(x=>RANK.get(x)??0)}
