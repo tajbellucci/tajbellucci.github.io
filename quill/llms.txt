@@ -1,0 +1,39 @@
+# Quill
+
+> Quill is a free IELTS practice app by Vertical Guild. It gives feedback on spoken answers (fluency, vocabulary, grammar, pronunciation) and works offline in the browser. No sign up is needed. It gives practice feedback, not official IELTS scores.
+
+- Website: https://quill.verticalguild.com/
+- App: https://quill.verticalguild.com/?app
+- Email: hello@verticalguild.com
+
+## Questions and answers
+
+### Is Quill free?
+Yes. Quill is free to use, and you do not need to sign up. Open it in your browser and start.
+
+### Does Quill work without the internet?
+Yes. Open Quill once online and download the speaking engine (22 MB). After that, speaking feedback, lessons and essay practice work offline. Extra grammar marking (about 95 MB) and the sound coach (122 MB) are optional downloads that also work offline.
+
+### How does Quill check my IELTS speaking?
+You answer a question out loud. Quill turns your speech into text on your device and checks fluency, vocabulary, grammar and pronunciation, the four public IELTS speaking criteria. Then it shows what to fix first.
+
+### Does Quill give an official IELTS score?
+No. Quill gives practice feedback, not an official band score. Only an official IELTS test centre can give you a real score.
+
+### What happens to my voice recording?
+It is scored on your own device and then deleted. Quill does not upload or keep your voice.
+
+### Is Quill good for beginners?
+Yes. You choose your level at the start. Beginners get short lessons on easy sentences and useful words before harder IELTS tasks.
+
+### Does it cover Academic and General Training?
+Yes. You can choose either one. Writing covers Task 1 and Task 2 for both, including letters.
+
+### Can I get help in Urdu?
+Yes. Tap the اردو button on a screen to see its instructions and explanations in Urdu, with word meanings. A few longer texts open in Google Translate.
+
+### How can I contact the Quill team?
+Email hello@verticalguild.com. Tell us about a mistake, share an idea, or ask about using Quill at your school or institute.
+
+### Do I need to install an app?
+No. Quill runs in your browser on a phone or a computer. You can also add it to your home screen, and it updates by itself.

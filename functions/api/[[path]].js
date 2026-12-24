@@ -79,20 +79,20 @@ export async function onRequest({ request: r, env, params }) {
 
     if (at === 'login' && post) {
       const f = await r.formData(), t = f.get('g_csrf_token');
-      if (!t || t !== cookie(r, 'g_csrf_token')) return go('/?signin=again');
-      let c; try { c = await google(f.get('credential'), env.GOOGLE_CLIENT_ID) } catch { return go('/?signin=again') }
+      if (!t || t !== cookie(r, 'g_csrf_token')) return go('/?app&signin=again');
+      let c; try { c = await google(f.get('credential'), env.GOOGLE_CLIENT_ID) } catch { return go('/?app&signin=again') }
       const now = Date.now(), s = [...crypto.getRandomValues(new Uint8Array(32))].map(x => x.toString(16).padStart(2, '0')).join('');
       if (!await db.prepare('SELECT 1 x FROM users WHERE id=?').bind(c.sub).first()) {
         const net = (await hex('quill' + (r.headers.get('cf-connecting-ip') || ''))).slice(0, 24);
         await db.prepare('DELETE FROM signups WHERE at<?').bind(now - 36e5).run();
-        if ((await db.prepare('SELECT COUNT(*) n FROM signups WHERE net=?').bind(net).first()).n >= NEW_PER_HOUR) return go('/?signin=busy');
+        if ((await db.prepare('SELECT COUNT(*) n FROM signups WHERE net=?').bind(net).first()).n >= NEW_PER_HOUR) return go('/?app&signin=busy');
         await db.prepare('INSERT INTO signups VALUES(?,?)').bind(net, now).run();
       }
       await db.batch([
         db.prepare('INSERT INTO users(id,email,name,first,picture,joined,seen,country) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET email=excluded.email,name=excluded.name,first=excluded.first,picture=excluded.picture,seen=excluded.seen').bind(c.sub, c.email, c.name || '', c.given_name || '', c.picture || '', now, now, r.cf?.country || ''),
         db.prepare('DELETE FROM sessions WHERE expires<?').bind(now),
         db.prepare('INSERT INTO sessions VALUES(?,?,?)').bind(await hex(s), c.sub, now + SESSION_DAYS * DAY)]);
-      return go('/#me', { 'set-cookie': setCookie(s) });
+      return go('/?app#me', { 'set-cookie': setCookie(s) });
     }
 
     const sid = cookie(r, '__Host-quill'), hash = sid && await hex(sid);
@@ -187,6 +187,6 @@ export async function onRequest({ request: r, env, params }) {
   } catch (e) {
     console.error(e);
     try { await db.batch([db.prepare('INSERT INTO errors VALUES(?,?,?)').bind(Date.now(), at.slice(0, 40), String(e?.message || e).slice(0, 300)), db.prepare('DELETE FROM errors WHERE at<?').bind(Date.now() - 30 * DAY)]) } catch { }
-    return at === 'login' ? go('/?signin=again') : json({ error: 'server' }, 500);
+    return at === 'login' ? go('/?app&signin=again') : json({ error: 'server' }, 500);
   }
 }

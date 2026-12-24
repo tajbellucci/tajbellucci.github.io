@@ -2,3 +2,5 @@ User-agent: *
 Allow: /
 Disallow: /api/
 Disallow: /people
+
+Sitemap: https://quill.verticalguild.com/sitemap.xml
