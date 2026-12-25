@@ -1,7 +1,5 @@
-/* Quill accounts: Google sign-in, invite rewards, and the owner's list. Runs on Cloudflare Pages.
+/* Quill accounts: sign-in, invites, passes, classes, and the owner's admin panel. Runs on Cloudflare Pages.
    Settings (Cloudflare dashboard, never in this file): DB (D1 database), GOOGLE_CLIENT_ID, ADMIN_EMAIL. */
-const FIRST_DAYS = 30;                       // free for every new account
-const REWARDS = [[20, 180], [10, 90], [2, 30]];         // [friends, extra free days], best one applies
 const DAY = 864e5, SESSION_DAYS = 30, NEW_PER_HOUR = 60;   // new accounts per network per hour (a classroom shares one)
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT,name TEXT,first TEXT,picture TEXT,code TEXT UNIQUE,ref TEXT,joined INTEGER,seen INTEGER,country TEXT,device TEXT,installed INTEGER DEFAULT 0,lessons INTEGER DEFAULT 0,xp INTEGER DEFAULT 0,minutes INTEGER DEFAULT 0,streak INTEGER DEFAULT 0,active_days INTEGER DEFAULT 0,mistakes INTEGER DEFAULT 0,essays INTEGER DEFAULT 0,talks INTEGER DEFAULT 0,tests INTEGER DEFAULT 0,target REAL,weak TEXT,test_date TEXT,course INTEGER DEFAULT 0)`,
@@ -24,7 +22,33 @@ const TABLES = [
   // accounts without Google. The device stretches the password first (PBKDF2), so the password itself never arrives here
   `CREATE TABLE IF NOT EXISTS keys(user TEXT PRIMARY KEY,email TEXT UNIQUE,salt TEXT,hash TEXT,rescue TEXT)`,
   // things that work once and end soon: an emailed reset code, and the step from Google sign-in to the app's own address
-  `CREATE TABLE IF NOT EXISTS once(hash TEXT PRIMARY KEY,user TEXT,kind TEXT,data TEXT,expires INTEGER,tries INTEGER DEFAULT 0)`];
+  `CREATE TABLE IF NOT EXISTS once(hash TEXT PRIMARY KEY,user TEXT,kind TEXT,data TEXT,expires INTEGER,tries INTEGER DEFAULT 0)`,
+  // Exam Pass codes. Each works once. amount is what the owner was paid for it
+  `CREATE TABLE IF NOT EXISTS passes(code TEXT PRIMARY KEY,kind TEXT,days INTEGER,amount INTEGER,note TEXT,made INTEGER,user TEXT,used INTEGER,until INTEGER,void INTEGER DEFAULT 0,expert INTEGER DEFAULT 0)`,
+  `CREATE INDEX IF NOT EXISTS passes_user ON passes(user)`,
+  // classes: key makes someone the teacher (works once), code lets students in
+  `CREATE TABLE IF NOT EXISTS classes(id TEXT PRIMARY KEY,name TEXT,key TEXT UNIQUE,teacher TEXT,code TEXT UNIQUE,seats INTEGER,amount INTEGER,made INTEGER,until INTEGER,void INTEGER DEFAULT 0)`,
+  `CREATE INDEX IF NOT EXISTS classes_teacher ON classes(teacher)`,
+  // share is 1 only after the student, 18 or older, said yes. Without it nothing about their study is kept here
+  `CREATE TABLE IF NOT EXISTS members(id TEXT PRIMARY KEY,class TEXT,user TEXT UNIQUE,joined INTEGER,share INTEGER DEFAULT 0,report TEXT)`,
+  `CREATE INDEX IF NOT EXISTS members_class ON members(class)`,
+  // money in: every sale and every class payment is one line
+  `CREATE TABLE IF NOT EXISTS sales(id TEXT PRIMARY KEY,at INTEGER,kind TEXT,amount INTEGER,ref TEXT)`,
+  `CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v TEXT)`];
+// The Exam Pass. Off until the owner turns it on in the codes page. While it is off, everyone has everything
+const SHOP = { on: 0, free: 2, price: 1500, days: 30, plus: 4000, early: 30, since: 0, goal: 300, back: 20, over: 15, wa: '', pay: '' };
+const shopOf = async db => { const o = { ...SHOP }; for (const x of (await db.prepare('SELECT k,v FROM settings').all()).results) if (x.k in SHOP) o[x.k] = typeof SHOP[x.k] === 'number' ? +x.v : x.v; return o };
+const word31 = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('');
+const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u0009\u000b-\u001f<>]/g, ' ').trim().slice(0, n);
+const REDEEM_TRIES = 15;                     // wrong codes per account per hour
+async function passOf(db, id, joined) {
+  const [a, b, c] = await Promise.all([
+    db.prepare('SELECT kind,until,expert FROM passes WHERE user=? AND void=0 ORDER BY until DESC').bind(id).all(),
+    db.prepare('SELECT m.share,c.name,c.until,c.void FROM members m JOIN classes c ON c.id=m.class WHERE m.user=?').bind(id).first(),
+    db.prepare('SELECT COUNT(*) n,MAX(CASE WHEN void=0 THEN until END) until FROM classes WHERE teacher=?').bind(id).first()]);
+  const l = a.results, plus = l.find(x => x.kind === 'plus' && x.until > Date.now());
+  return { until: Math.max(l[0]?.until || 0, b && !b.void ? b.until : 0, c.until || 0), plus: plus ? (plus.expert ? 'done' : 'open') : '', joined, cls: b ? { name: b.name, until: b.void ? 0 : b.until, share: !!b.share } : null, teach: c.n };
+}
 const HOME = 'https://quill.verticalguild.com', APP = 'https://app.quill.verticalguild.com';
 const MAIL_DAY = 90, MAIL_HOUR = 3, RESET_MIN = 15;      // the free email plan allows 100 a day
 const TRY_NET = 40, TRY_MAIL = 10;           // password tries per hour: per network, and per account
@@ -56,36 +80,42 @@ async function google(token, aud) {
   if (c.aud !== aud || !['accounts.google.com', 'https://accounts.google.com'].includes(c.iss) || c.exp < now - 60 || !c.sub || c.email_verified !== true) throw 0;
   return c;
 }
-const reward = n => REWARDS.find(([f]) => n >= f)?.[1] || 0;
 const friends = async (db, code) => {const r = await db.prepare('SELECT COUNT(*) joined,COALESCE(SUM(lessons>0),0) done FROM users WHERE ref=?').bind(code || '-').first(); return { joined: r.joined, done: r.done } };
 async function view(db, u, env) {
   const f = await friends(db, u.code);
   const own = owner(u, env);
-  return { in: true, ...(own ? { fb: (await db.prepare('SELECT COUNT(*) n FROM feedback WHERE done=0').first()).n } : {}), name: u.first || u.name, email: u.email, picture: u.picture, code: u.code, friends: f.done, waiting: f.joined - f.done, until: u.joined + (FIRST_DAYS + reward(f.done)) * DAY, google: !String(u.id).startsWith('p_'), owner: own, about: !!await db.prepare('SELECT 1 x FROM about WHERE user=?').bind(u.id).first() };
+  return { in: true, ...(own ? { fb: (await db.prepare('SELECT COUNT(*) n FROM feedback WHERE done=0').first()).n } : {}), name: u.first || u.name, email: u.email, picture: u.picture, code: u.code, friends: f.done, waiting: f.joined - f.done, google: !String(u.id).startsWith('p_'), owner: own, pass: await passOf(db, u.id, u.joined), about: !!await db.prepare('SELECT 1 x FROM about WHERE user=?').bind(u.id).first() };
 }
 // Only Google proves who owns an email address, so an email account can never be the owner
 const owner = (u, env) => !!u.id && !String(u.id).startsWith('p_') && String(env.ADMIN_EMAIL || '').toLowerCase().split(/[\s,]+/).filter(Boolean).includes(String(u.email).toLowerCase());
+
+// what everyone may see. The first request after an update can come before the tables exist, so a failure means "off"
+const shopPublic = async db => { try { const { goal, back, over, ...s } = await shopOf(db); return s.on ? s : { on: 0 } } catch { return null } };
 
 export async function onRequest({ request: r, env, params }) {
   const url = new URL(r.url), at = [].concat(params.path || []).join('/'), post = r.method === 'POST';
   const GOOGLE_KNOWS_APP = false; // turn on when app.quill.verticalguild.com is in the Google sign-in client
   const on = !!(env.DB && env.GOOGLE_CLIENT_ID);
-  if (at === 'config') return json({ client: on && (GOOGLE_KNOWS_APP || url.hostname !== 'app.quill.verticalguild.com') ? env.GOOGLE_CLIENT_ID : null, hop: on && url.origin === APP, email: !!env.DB, mail: !!env.RESEND_KEY });
+  if (at === 'config') return json({ client: on && (GOOGLE_KNOWS_APP || url.hostname !== 'app.quill.verticalguild.com') ? env.GOOGLE_CLIENT_ID : null, hop: on && url.origin === APP, email: !!env.DB, mail: !!env.RESEND_KEY, shop: await shopPublic(env.DB) });
   if (!on) return json({ error: 'off' }, 503);
   const db = env.DB;
   try {
     // small requests only, so nobody can keep the server busy with huge ones
     if (post && +(r.headers.get('content-length') || 0) > 2e4) return json({ error: 'big' }, 413);
     // the last table tells us that all of them exist. They are created once, on the very first request
-    await (made ||= db.prepare('SELECT 1 FROM once LIMIT 1').first().catch(() => db.batch(TABLES.map(t => db.prepare(t)))).catch(e => { made = null; throw e }));
+    await (made ||= db.prepare('SELECT 1 FROM settings LIMIT 1').first().catch(() => db.batch(TABLES.map(t => db.prepare(t)))).catch(e => { made = null; throw e }));
 
     if (at === 'health') { await db.prepare('SELECT COUNT(*) n FROM sessions WHERE expires<0').first(); return json({ ok: true }) }
     if (at === 'visit' && post) {            // no name, no id: only adds one to today's count
       if (r.headers.get('origin') !== url.origin) return json({ error: 'origin' }, 403);
       const b = await r.json().catch(() => ({})), day = new Date().toISOString().slice(0, 10), net = 'v' + (await hex('quill' + day + (r.headers.get('cf-connecting-ip') || ''))).slice(0, 24);
       if ((await db.prepare('SELECT COUNT(*) n FROM signups WHERE net=?').bind(net).first()).n >= VISITS_HOUR) return json({ ok: false }, 429);
-      const add = k => db.prepare('INSERT INTO visits VALUES(?,?,?,1) ON CONFLICT(day,country,kind) DO UPDATE SET n=n+1').bind(day, r.cf?.country || '', k);
-      await db.batch([db.prepare('DELETE FROM signups WHERE at<?').bind(Date.now() - 36e5), db.prepare('INSERT INTO signups VALUES(?,?)').bind(net, Date.now()), add(b.old ? 'back' : 'new'), ...(b.app ? [add('app')] : [])]);
+      const add = (k, on = day, land = r.cf?.country || '') => db.prepare('INSERT INTO visits VALUES(?,?,?,1) ON CONFLICT(day,country,kind) DO UPDATE SET n=n+1').bind(on, land, k);
+      // behaviour, only as totals: first visit this month, came back in the second week (counted on the day they first came), and what the last study day held
+      const y = b.y && typeof b.y === 'object' ? b.y : null, okDay = (x, max) => /^\d{4}-\d\d-\d\d$/.test(x || '') && x < day && Date.parse(day) - Date.parse(x) <= max * DAY;
+      const more = [...(b.month ? [add('month', day, '')] : []), ...(okDay(b.week2, 14) && Date.parse(day) - Date.parse(b.week2) >= 7 * DAY ? [add('week2', b.week2, '')] : []),
+        ...(y && okDay(y.d, 60) ? ['day', ...['speak', 'write', 'lesson', 'test'].filter(k => y[k] === true), ...(+y.n > 0 ? ['checked'] : []), ...(+y.n > SHOP.free ? ['over'] : [])].map(k => add('u_' + k, y.d, '')) : [])];
+      await db.batch([db.prepare('DELETE FROM signups WHERE at<?').bind(Date.now() - 36e5), db.prepare('INSERT INTO signups VALUES(?,?)').bind(net, Date.now()), add(b.old ? 'back' : 'new'), ...(b.app ? [add('app')] : []), ...more]);
       return json({ ok: true });
     }
 
@@ -234,7 +264,116 @@ export async function onRequest({ request: r, env, params }) {
       const s = b.stats || {};
       await db.prepare(`UPDATE users SET seen=?,device=?,installed=MAX(installed,?),lessons=MAX(lessons,?),xp=MAX(xp,?),minutes=MAX(minutes,?),streak=?,active_days=MAX(active_days,?),mistakes=MAX(mistakes,?),essays=MAX(essays,?),talks=MAX(talks,?),tests=MAX(tests,?),target=?,weak=?,test_date=?,course=? WHERE id=?`)
         .bind(now, s.device === 'computer' ? 'computer' : 'phone', s.installed ? 1 : 0, num(s.lessons, 1e4), num(s.xp, 1e7), num(s.minutes, 1e6), num(s.streak, 5e3), num(s.active_days, 5e3), num(s.mistakes, 1e5), num(s.essays, 1e4), num(s.talks, 1e5), num(s.tests, 1e4), Math.min(9, Math.max(0, +s.target || 0)) || null, ['Reading', 'Listening', 'Writing', 'Speaking'].includes(s.weak) ? s.weak : null, /^\d{4}-\d\d-\d\d$/.test(s.test_date) ? s.test_date : null, num(s.course, 90), u.id).run();
+      if (s.report && typeof s.report === 'object') {       // only for a student who agreed to share with a teacher: four bands and up to four weak spots, as short codes
+        const o = { b: {}, w: [] };
+        for (const k of ['S', 'W', 'R', 'L']) { const v = Math.round(+s.report[k] * 2) / 2; if (v >= 1 && v <= 9) o.b[k] = v }
+        if (Array.isArray(s.report.w)) o.w = s.report.w.filter(x => typeof x === 'string' && /^[a-z]\w{1,11}$/.test(x)).slice(0, 4);
+        await db.prepare('UPDATE members SET report=? WHERE user=? AND share=1').bind(JSON.stringify(o), u.id).run();
+      }
       return json(await view(db, u, env));
+    }
+
+    // ---- Exam Pass and classes ----
+    if (at === 'redeem' && post) {
+      const b = await r.json().catch(() => ({})), now = Date.now(), c = String(b.code || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20), k = 'r' + (await hex('quill' + u.id)).slice(0, 24);
+      await db.prepare('DELETE FROM signups WHERE at<?').bind(now - 36e5).run();
+      if ((await db.prepare('SELECT COUNT(*) n FROM signups WHERE net=?').bind(k).first()).n >= REDEEM_TRIES) return json({ error: 'busy' }, 429);
+      const p = c.length === 10 && await db.prepare('SELECT * FROM passes WHERE code=?').bind(c).first();
+      if (p) {
+        if (p.void) return json({ error: 'stopped' }, 409);
+        if (p.user) return json({ error: p.user === u.id ? 'mine' : 'used' }, 409);
+        const from = Math.max(now, (await db.prepare('SELECT MAX(until) m FROM passes WHERE user=? AND void=0').bind(u.id).first()).m || 0);
+        const ok = await db.prepare('UPDATE passes SET user=?,used=?,until=? WHERE code=? AND user IS NULL AND void=0 RETURNING code').bind(u.id, now, from + p.days * DAY, c).first();
+        return ok ? json({ ...await view(db, u, env), got: p.kind }) : json({ error: 'used' }, 409);
+      }
+      const t = c.length === 12 && await db.prepare('SELECT * FROM classes WHERE key=?').bind(c).first();
+      if (t) {
+        if (t.void) return json({ error: 'stopped' }, 409);
+        const ok = await db.prepare('UPDATE classes SET teacher=? WHERE id=? AND teacher IS NULL RETURNING id').bind(u.id, t.id).first();
+        return ok ? json({ ...await view(db, u, env), got: 'teacher' }) : json({ error: t.teacher === u.id ? 'mine' : 'used' }, 409);
+      }
+      const g = c.length === 6 && await db.prepare('SELECT * FROM classes WHERE code=?').bind(c).first();
+      if (g) {
+        if (g.void || g.until < now) return json({ error: 'ended' }, 409);
+        if (g.teacher === u.id) return json({ error: 'teacher' }, 409);
+        const old = await db.prepare('SELECT class FROM members WHERE user=?').bind(u.id).first();
+        if (old?.class === g.id) return json({ error: 'mine' }, 409);
+        if (typeof b.share !== 'boolean') return json({ ask: 'class', name: g.name, leave: !!old });    // the student reads what the teacher will see, then decides
+        // join first, then nobody loses the old class when the new one is full
+        const ok = await db.prepare(`INSERT INTO members(id,class,user,joined,share) SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM members WHERE class=?)<? ON CONFLICT(user) DO UPDATE SET id=excluded.id,class=excluded.class,joined=excluded.joined,share=excluded.share,report=NULL RETURNING id`).bind(word31(12), g.id, u.id, now, b.share ? 1 : 0, g.id, g.seats).first();
+        return ok ? json({ ...await view(db, u, env), got: 'class' }) : json({ error: 'full' }, 409);
+      }
+      await db.prepare('INSERT INTO signups VALUES(?,?)').bind(k, now).run();
+      return json({ error: 'wrong' }, 404);
+    }
+    if (at === 'class/leave' && post) { await db.prepare('DELETE FROM members WHERE user=?').bind(u.id).run(); return json(await view(db, u, env)) }
+    if (at === 'class/share' && post) {
+      const b = await r.json().catch(() => ({}));
+      await db.prepare('UPDATE members SET share=?,report=NULL WHERE user=?').bind(b.share === true ? 1 : 0, u.id).run();
+      return json(await view(db, u, env));
+    }
+    if (at === 'class' && !post) {            // the teacher's page. Students who did not agree to share are only counted
+      const l = (await db.prepare('SELECT id,name,code,seats,until,void FROM classes WHERE teacher=? ORDER BY made DESC').bind(u.id).all()).results;
+      if (!l.length) return json({ error: 'teacher' }, 403);
+      for (const c of l) c.students = (await db.prepare('SELECT m.id,m.joined,m.share,m.report,u.name,u.first,u.seen,u.minutes,u.streak,u.active_days,u.lessons,u.talks,u.essays,u.tests,u.target,u.test_date FROM members m JOIN users u ON u.id=m.user WHERE m.class=? ORDER BY m.joined').bind(c.id).all()).results
+        .map(x => x.share ? { ...x, report: JSON.parse(x.report || '{}') } : { id: x.id, joined: x.joined, share: 0 });
+      return json({ classes: l });
+    }
+    if ((at === 'class/remove' || at === 'class/code') && post) {
+      const b = await r.json().catch(() => ({})), c = await db.prepare('SELECT id FROM classes WHERE id=? AND teacher=?').bind(String(b.class || ''), u.id).first();
+      if (!c) return json({ error: 'teacher' }, 403);
+      if (at === 'class/remove') { await db.prepare('DELETE FROM members WHERE id=? AND class=?').bind(String(b.id || ''), c.id).run(); return json({ ok: true }) }
+      const code = word31(6); await db.prepare('UPDATE classes SET code=? WHERE id=?').bind(code, c.id).run(); return json({ code });
+    }
+    if (at === 'shop' || at.startsWith('shop/')) {
+      if (!owner(u, env)) return json({ error: 'owner' }, 403);
+      const b = post ? await r.json().catch(() => ({})) : {}, now = Date.now(), int = (v, a, z) => Number.isFinite(+v) ? Math.max(a, Math.min(z, Math.round(+v))) : a;
+      const sale = (kind, amount, ref) => amount ? [db.prepare('INSERT INTO sales VALUES(?,?,?,?,?)').bind(word31(12), now, kind, amount, ref)] : [];
+      if (at === 'shop' && !post) {
+        const [set, codes, classes, sales] = await Promise.all([shopOf(db),
+          db.prepare('SELECT p.*,u.name who,u.email mail FROM passes p LEFT JOIN users u ON u.id=p.user ORDER BY p.made DESC LIMIT 1000').all(),
+          db.prepare('SELECT c.*,u.name who,u.email mail,(SELECT COUNT(*) FROM members m WHERE m.class=c.id) students FROM classes c LEFT JOIN users u ON u.id=c.teacher ORDER BY c.made DESC').all(),
+          db.prepare("SELECT strftime('%Y-%m',at/1000,'unixepoch') month,kind,SUM(amount) amount,COUNT(*) n FROM sales GROUP BY month,kind ORDER BY month DESC").all()]);
+        return json({ set, codes: codes.results.map(({ user, ...x }) => x), classes: classes.results.map(({ teacher, ...x }) => x), sales: sales.results });
+      }
+      if (at === 'shop/set' && post) {
+        const o = await shopOf(db), n = { ...o, on: b.on ? 1 : 0, free: int(b.free, 0, 50), price: int(b.price, 0, 1e6), days: int(b.days, 1, 400), plus: int(b.plus, 0, 1e6), early: int(b.early, 0, 400), goal: int(b.goal ?? o.goal, 1, 1e6), back: int(b.back ?? o.back, 1, 100), over: int(b.over ?? o.over, 1, 100), wa: String(b.wa ?? '').replace(/\D/g, '').slice(0, 15), pay: clean(b.pay, 400) };
+        if (n.on && (n.wa.length < 10 || n.pay.length < 5)) return json({ error: 'pay' }, 400);      // nobody should meet a price without a way to pay
+        if (n.on && !o.since) n.since = now;
+        await db.batch(Object.entries(n).map(([k, v]) => db.prepare('INSERT INTO settings VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, String(v))));
+        return json({ set: n });
+      }
+      if (at === 'shop/make' && post) {
+        const kind = b.kind === 'plus' ? 'plus' : 'pass', n = int(b.n, 1, 50), days = int(b.days, 1, 400), amount = int(b.amount, 0, 1e6), note = clean(b.note, 80), codes = Array.from({ length: n }, () => word31(10));
+        await db.batch(codes.flatMap(c => [db.prepare('INSERT INTO passes(code,kind,days,amount,note,made) VALUES(?,?,?,?,?,?)').bind(c, kind, days, amount, note, now), ...sale(kind, amount, c)]));
+        return json({ codes });
+      }
+      if (at === 'shop/give' && post) {       // a free pass for one person, straight to the account
+        const w = await db.prepare('SELECT id FROM users WHERE id=?').bind(String(b.id || '')).first(), days = int(b.days, 1, 400); if (!w) return json({ error: 'not found' }, 404);
+        const from = Math.max(now, (await db.prepare('SELECT MAX(until) m FROM passes WHERE user=? AND void=0').bind(w.id).first()).m || 0), until = from + days * DAY;
+        await db.prepare("INSERT INTO passes(code,kind,days,amount,note,made,user,used,until) VALUES(?,'pass',?,0,'Gift',?,?,?,?)").bind(word31(10), days, now, w.id, now, until).run();
+        return json({ until });
+      }
+      if (at === 'shop/void' && post) {       // stops the code or the pass, and takes the money out of the totals
+        const c = String(b.code || '');
+        await db.batch([db.prepare('UPDATE passes SET void=1 WHERE code=?').bind(c), db.prepare('DELETE FROM sales WHERE ref=?').bind(c)]); return json({ ok: true });
+      }
+      if (at === 'shop/expert' && post) { await db.prepare('UPDATE passes SET expert=? WHERE code=?').bind(b.done ? 1 : 0, String(b.code || '')).run(); return json({ ok: true }) }
+      if (at === 'shop/class' && post) {
+        const name = clean(b.name, 60).replace(/\n/g, ' '), seats = int(b.seats, 1, 2000), days = int(b.days, 1, 400), amount = int(b.amount, 0, 1e7);
+        if (!b.id) {
+          if (!name) return json({ error: 'name' }, 400);
+          const id = word31(12), key = word31(12);
+          await db.batch([db.prepare('INSERT INTO classes(id,name,key,code,seats,amount,made,until) VALUES(?,?,?,?,?,?,?,?)').bind(id, name, key, word31(6), seats, amount, now, now + days * DAY), ...sale('class', amount, id)]);
+          return json({ key });
+        }
+        const c = await db.prepare('SELECT * FROM classes WHERE id=?').bind(String(b.id)).first(); if (!c) return json({ error: 'not found' }, 404);
+        if (b.do === 'stop') await db.prepare('UPDATE classes SET void=? WHERE id=?').bind(c.void ? 0 : 1, c.id).run();
+        else if (b.do === 'renew') await db.batch([db.prepare('UPDATE classes SET until=?,seats=?,void=0 WHERE id=?').bind(Math.max(now, c.until) + days * DAY, seats, c.id), ...sale('class', amount, c.id)]);
+        else if (b.do === 'teacher') await db.prepare('UPDATE classes SET teacher=NULL,key=? WHERE id=?').bind(word31(12), c.id).run();
+        return json({ ok: true });
+      }
+      return json({ error: 'not found' }, 404);
     }
     if (at === 'about' && post) {
       const b = await r.json().catch(() => ({})), now = Date.now(), pick = k => ASK[k].includes(b[k]) ? b[k] : null, c = v => [1, 2, 3, 4, 5].includes(v) ? v : null, t = v => Number.isFinite(v) && v > 16e11 && v <= now + DAY ? Math.round(v) : null;
@@ -259,7 +398,7 @@ export async function onRequest({ request: r, env, params }) {
       const c = await db.prepare('SELECT COUNT(*) n,AVG(conf0) a,AVG(conf1) b,SUM(conf0>=4) a4,SUM(conf1>=4) b4,SUM(conf1>conf0) up,AVG(conf1_at-conf0_at) gap FROM about WHERE conf0 IS NOT NULL AND conf1 IS NOT NULL').first();
       return json({ all, answered: an.n, fixed: an.fixed, groups: out, countries: { n: land.length, list: land.map(x => [x.v, cut(x.n)]) }, confidence: c.n < SMALL ? { n: c.n } : { ...c, gap: Math.round(c.gap / DAY) }, small: SMALL });
     }
-    if (at === 'delete' && post) { await db.batch([db.prepare('DELETE FROM feedback WHERE user=?').bind(u.id), db.prepare('DELETE FROM about WHERE user=?').bind(u.id), db.prepare('DELETE FROM sessions WHERE user=?').bind(u.id), db.prepare('DELETE FROM keys WHERE user=?').bind(u.id), db.prepare('DELETE FROM once WHERE user=?').bind(u.id), db.prepare('DELETE FROM users WHERE id=?').bind(u.id)]); return json({ in: false }, 200, out) }
+    if (at === 'delete' && post) { await db.batch([db.prepare('DELETE FROM feedback WHERE user=?').bind(u.id), db.prepare('DELETE FROM about WHERE user=?').bind(u.id), db.prepare('DELETE FROM sessions WHERE user=?').bind(u.id), db.prepare('DELETE FROM keys WHERE user=?').bind(u.id), db.prepare('DELETE FROM once WHERE user=?').bind(u.id), db.prepare('DELETE FROM members WHERE user=?').bind(u.id), db.prepare('UPDATE classes SET teacher=NULL,key=lower(hex(randomblob(6))) WHERE teacher=?').bind(u.id), db.prepare("UPDATE passes SET user='gone' WHERE user=?").bind(u.id), db.prepare('DELETE FROM users WHERE id=?').bind(u.id)]); return json({ in: false }, 200, out) }
     if (at === 'visits' && !post) {
       if (!owner(u, env)) return json({ error: 'owner' }, 403);
       return json({ list: (await db.prepare('SELECT day,country,kind,n FROM visits WHERE day>=? ORDER BY day').bind(new Date(Date.now() - 90 * DAY).toISOString().slice(0, 10)).all()).results });
@@ -267,13 +406,13 @@ export async function onRequest({ request: r, env, params }) {
     if (at === 'backup' && !post) {          // a full copy for the owner. Sign-in sessions and password keys are left out on purpose
       if (!owner(u, env)) return json({ error: 'owner' }, 403);
       const o = { made: new Date().toISOString(), tables: {} };
-      for (const t of ['users', 'about', 'feedback', 'visits']) o.tables[t] = (await db.prepare(`SELECT * FROM ${t}`).all()).results;
+      for (const t of ['users', 'about', 'feedback', 'visits', 'passes', 'classes', 'members', 'sales', 'settings']) o.tables[t] = (await db.prepare(`SELECT * FROM ${t}`).all()).results;
       return json(o);
     }
     if (at === 'people' && !post) {
       if (!owner(u, env)) return json({ error: 'owner' }, 403);
-      const { results } = await db.prepare(`SELECT u.*,(SELECT COUNT(*) FROM users f WHERE f.ref=u.code) invited,(SELECT COUNT(*) FROM users f WHERE f.ref=u.code AND f.lessons>0) friends,(SELECT i.name FROM users i WHERE i.code=u.ref) invited_by FROM users u ORDER BY joined DESC LIMIT 5000`).all();
-      return json({ people: results.map(({ id, ref, code, first, expires, ...x }) => ({ ...x, until: x.joined + (FIRST_DAYS + reward(x.friends)) * DAY })), errors: (await db.prepare('SELECT COUNT(*) n FROM errors WHERE at>?').bind(Date.now() - 7 * DAY).first()).n });
+      const { results } = await db.prepare(`SELECT u.*,(SELECT COUNT(*) FROM users f WHERE f.ref=u.code) invited,(SELECT COUNT(*) FROM users f WHERE f.ref=u.code AND f.lessons>0) friends,(SELECT i.name FROM users i WHERE i.code=u.ref) invited_by,(SELECT MAX(until) FROM passes p WHERE p.user=u.id AND p.void=0) pass,(SELECT c.name FROM members m JOIN classes c ON c.id=m.class WHERE m.user=u.id AND c.void=0) class FROM users u ORDER BY joined DESC LIMIT 5000`).all();
+      return json({ people: results.map(({ ref, code, first, expires, ...x }) => x), errors: (await db.prepare('SELECT COUNT(*) n FROM errors WHERE at>?').bind(Date.now() - 7 * DAY).first()).n });
     }
     return json({ error: 'not found' }, 404);
   } catch (e) {
