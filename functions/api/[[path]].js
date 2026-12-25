@@ -20,7 +20,14 @@ const TABLES = [
   `CREATE INDEX IF NOT EXISTS feedback_at ON feedback(at)`,
   `CREATE INDEX IF NOT EXISTS feedback_done ON feedback(done)`,
   // visits: one anonymous count per device per day
-  `CREATE TABLE IF NOT EXISTS visits(day TEXT,country TEXT,kind TEXT,n INTEGER,PRIMARY KEY(day,country,kind))`];
+  `CREATE TABLE IF NOT EXISTS visits(day TEXT,country TEXT,kind TEXT,n INTEGER,PRIMARY KEY(day,country,kind))`,
+  // accounts without Google. The device stretches the password first (PBKDF2), so the password itself never arrives here
+  `CREATE TABLE IF NOT EXISTS keys(user TEXT PRIMARY KEY,email TEXT UNIQUE,salt TEXT,hash TEXT,rescue TEXT)`,
+  // things that work once and end soon: an emailed reset code, and the step from Google sign-in to the app's own address
+  `CREATE TABLE IF NOT EXISTS once(hash TEXT PRIMARY KEY,user TEXT,kind TEXT,data TEXT,expires INTEGER,tries INTEGER DEFAULT 0)`];
+const HOME = 'https://quill.verticalguild.com', APP = 'https://app.quill.verticalguild.com';
+const MAIL_DAY = 90, MAIL_HOUR = 3, RESET_MIN = 15;      // the free email plan allows 100 a day
+const TRY_NET = 40, TRY_MAIL = 10;           // password tries per hour: per network, and per account
 const ASK = {
   age: ['18-24', '25-34', '35-44', '45+', 'no'], gender: ['woman', 'man', 'other', 'no'], place: ['city', 'town', 'village', 'no'],
   job: ['student', 'working', 'looking', 'home', 'other', 'no'], goal: ['study', 'work', 'move', 'local', 'other', 'no'], coaching: ['yes', 'hard', 'couldnt', 'unneeded', 'no'] };
@@ -54,22 +61,23 @@ const friends = async (db, code) => {const r = await db.prepare('SELECT COUNT(*)
 async function view(db, u, env) {
   const f = await friends(db, u.code);
   const own = owner(u, env);
-  return { in: true, ...(own ? { fb: (await db.prepare('SELECT COUNT(*) n FROM feedback WHERE done=0').first()).n } : {}), name: u.first || u.name, email: u.email, picture: u.picture, code: u.code, friends: f.done, waiting: f.joined - f.done, until: u.joined + (FIRST_DAYS + reward(f.done)) * DAY, owner: own, about: !!await db.prepare('SELECT 1 x FROM about WHERE user=?').bind(u.id).first() };
+  return { in: true, ...(own ? { fb: (await db.prepare('SELECT COUNT(*) n FROM feedback WHERE done=0').first()).n } : {}), name: u.first || u.name, email: u.email, picture: u.picture, code: u.code, friends: f.done, waiting: f.joined - f.done, until: u.joined + (FIRST_DAYS + reward(f.done)) * DAY, google: !String(u.id).startsWith('p_'), owner: own, about: !!await db.prepare('SELECT 1 x FROM about WHERE user=?').bind(u.id).first() };
 }
-const owner = (u, env) => String(env.ADMIN_EMAIL || '').toLowerCase().split(/[\s,]+/).filter(Boolean).includes(String(u.email).toLowerCase());
+// Only Google proves who owns an email address, so an email account can never be the owner
+const owner = (u, env) => !!u.id && !String(u.id).startsWith('p_') && String(env.ADMIN_EMAIL || '').toLowerCase().split(/[\s,]+/).filter(Boolean).includes(String(u.email).toLowerCase());
 
 export async function onRequest({ request: r, env, params }) {
   const url = new URL(r.url), at = [].concat(params.path || []).join('/'), post = r.method === 'POST';
   const GOOGLE_KNOWS_APP = false; // turn on when app.quill.verticalguild.com is in the Google sign-in client
   const on = !!(env.DB && env.GOOGLE_CLIENT_ID);
-  if (at === 'config') return json({ client: on && (GOOGLE_KNOWS_APP || url.hostname !== 'app.quill.verticalguild.com') ? env.GOOGLE_CLIENT_ID : null });
+  if (at === 'config') return json({ client: on && (GOOGLE_KNOWS_APP || url.hostname !== 'app.quill.verticalguild.com') ? env.GOOGLE_CLIENT_ID : null, hop: on && url.origin === APP, email: !!env.DB, mail: !!env.RESEND_KEY });
   if (!on) return json({ error: 'off' }, 503);
   const db = env.DB;
   try {
     // small requests only, so nobody can keep the server busy with huge ones
     if (post && +(r.headers.get('content-length') || 0) > 2e4) return json({ error: 'big' }, 413);
     // the last table tells us that all of them exist. They are created once, on the very first request
-    await (made ||= db.prepare('SELECT 1 FROM visits LIMIT 1').first().catch(() => db.batch(TABLES.map(t => db.prepare(t)))).catch(e => { made = null; throw e }));
+    await (made ||= db.prepare('SELECT 1 FROM once LIMIT 1').first().catch(() => db.batch(TABLES.map(t => db.prepare(t)))).catch(e => { made = null; throw e }));
 
     if (at === 'health') { await db.prepare('SELECT COUNT(*) n FROM sessions WHERE expires<0').first(); return json({ ok: true }) }
     if (at === 'visit' && post) {            // no name, no id: only adds one to today's count
@@ -81,7 +89,29 @@ export async function onRequest({ request: r, env, params }) {
       return json({ ok: true });
     }
 
+    // Google knows quill.verticalguild.com. The app's address goes there and comes back with a ticket that works once, for one minute, on the same device
+    if (at === 'google/start' && !post) {
+      if (url.origin !== APP) return go('/?app#me');
+      const n = [...crypto.getRandomValues(new Uint8Array(32))].map(x => x.toString(16).padStart(2, '0')).join('');
+      return go(HOME + '/api/google?s=' + await hex(n), { 'set-cookie': `__Host-hop=${n}; Path=/; Max-Age=900; HttpOnly; Secure; SameSite=Lax` });
+    }
+    if (at === 'google' && !post) {
+      const s = url.searchParams.get('s') || '';
+      if (url.origin !== HOME || !/^[0-9a-f]{64}$/.test(s)) return go('/');
+      return new Response(`<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Continue to Quill</title><style>body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:18px;padding:20px;text-align:center;font:18px/1.5 system-ui,sans-serif;background:#fdf1e3;color:#2a1830}img{width:120px}h1{margin:0;font-size:30px;line-height:1.15}p{margin:0}a{color:#2546c2}</style><img src="/logo-192.png" alt=""><h1>Continue to Quill</h1><p>Choose your Google account. Then you go back to the app.</p><div id="g" style="min-height:44px"></div><p><a href="${APP}/">Back to Quill</a></p><script src="https://accounts.google.com/gsi/client"></script><script>google.accounts.id.initialize({client_id:${JSON.stringify(env.GOOGLE_CLIENT_ID)},ux_mode:'redirect',login_uri:location.origin+'/api/login'});google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',size:'large',text:'continue_with',shape:'pill',width:280})</script></html>`,
+        { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'none'", 'referrer-policy': 'strict-origin-when-cross-origin', 'set-cookie': `__Host-hopto=${s}; Path=/; Max-Age=900; HttpOnly; Secure; SameSite=None` } });
+    }
+    if (at === 'enter' && !post) {
+      const t = url.searchParams.get('t') || '', n = cookie(r, '__Host-hop'), now = Date.now();
+      const o = /^[0-9a-f]{64}$/.test(t) && n && await db.prepare("DELETE FROM once WHERE hash=? AND kind='hop' RETURNING user,data,expires").bind(await hex(t)).first();
+      if (url.origin !== APP || !o || o.expires < now || o.data !== await hex(n)) return go('/?signin=again');
+      const s = [...crypto.getRandomValues(new Uint8Array(32))].map(x => x.toString(16).padStart(2, '0')).join('');
+      await db.prepare('INSERT INTO sessions VALUES(?,?,?)').bind(await hex(s), o.user, now + SESSION_DAYS * DAY).run();
+      return go('/?app#me', { 'set-cookie': setCookie(s) });
+    }
+
     if (at === 'login' && post) {
+      const hop = cookie(r, '__Host-hopto'), to = url.origin === HOME && /^[0-9a-f]{64}$/.test(hop) ? hop : '', go = (p, h = {}) => new Response(null, { status: 303, headers: { location: to && p.includes('signin=') ? APP + p.replace('/?app&', '/?') : p, 'cache-control': 'no-store', ...h } });
       const f = await r.formData(), t = f.get('g_csrf_token');
       if (!t || t !== cookie(r, 'g_csrf_token')) return go('/?app&signin=again');
       let c; try { c = await google(f.get('credential'), env.GOOGLE_CLIENT_ID) } catch { return go('/?app&signin=again') }
@@ -95,8 +125,66 @@ export async function onRequest({ request: r, env, params }) {
       await db.batch([
         db.prepare('INSERT INTO users(id,email,name,first,picture,joined,seen,country) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET email=excluded.email,name=excluded.name,first=excluded.first,picture=excluded.picture,seen=excluded.seen').bind(c.sub, c.email, c.name || '', c.given_name || '', c.picture || '', now, now, r.cf?.country || ''),
         db.prepare('DELETE FROM sessions WHERE expires<?').bind(now),
-        db.prepare('INSERT INTO sessions VALUES(?,?,?)').bind(await hex(s), c.sub, now + SESSION_DAYS * DAY)]);
+        ...(to ? [db.prepare('DELETE FROM once WHERE expires<?').bind(now), db.prepare("INSERT INTO once(hash,user,kind,data,expires) VALUES(?,?,'hop',?,?)").bind(await hex(s), c.sub, to, now + 6e4)]
+          : [db.prepare('INSERT INTO sessions VALUES(?,?,?)').bind(await hex(s), c.sub, now + SESSION_DAYS * DAY)])]);
+      if (to) return go(APP + '/api/enter?t=' + s, { 'set-cookie': '__Host-hopto=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None' });
       return go('/?app#me', { 'set-cookie': setCookie(s) });
+    }
+
+    if (['email/new', 'email/in', 'email/reset', 'email/code'].includes(at) && post) {
+      if (r.headers.get('origin') !== url.origin) return json({ error: 'origin' }, 403);
+      const b = await r.json().catch(() => ({})), now = Date.now(), mail = String(b.email || '').trim().toLowerCase().slice(0, 121), H64 = /^[0-9a-f]{64}$/;
+      if (mail.length > 120 || !/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']{2,}$/.test(mail) || (at !== 'email/code' && !H64.test(b.key || ''))) return json({ error: 'bad' }, 400);
+      const rnd = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, '0')).join('');
+      const ip = (await hex('quill' + (r.headers.get('cf-connecting-ip') || ''))).slice(0, 24), nNet = 'p' + ip, nMail = 'm' + (await hex('quill' + mail)).slice(0, 24);
+      const count = async k => (await db.prepare('SELECT COUNT(*) n FROM signups WHERE net=?').bind(k).first()).n;
+      await db.prepare('DELETE FROM signups WHERE at<?').bind(now - 36e5).run();
+      if (await count(nNet) >= TRY_NET || await count(nMail) >= TRY_MAIL) return json({ error: 'busy' }, 429);
+      const miss = () => db.batch([db.prepare('INSERT INTO signups VALUES(?,?)').bind(nNet, now), db.prepare('INSERT INTO signups VALUES(?,?)').bind(nMail, now)]);
+      const word = [...crypto.getRandomValues(new Uint8Array(12))].map(x => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('').replace(/(.{4})(?=.)/g, '$1-');
+      const enter = async id => { const s = rnd(32); await db.batch([db.prepare('DELETE FROM sessions WHERE expires<?').bind(now), db.prepare('INSERT INTO sessions VALUES(?,?,?)').bind(await hex(s), id, now + SESSION_DAYS * DAY)]); return { 'set-cookie': setCookie(s) } };
+      const k = await db.prepare('SELECT * FROM keys WHERE email=?').bind(mail).first();
+      if (at === 'email/code') {              // the answer is always the same, so nobody can find out who has an account
+        if (!env.RESEND_KEY) return json({ error: 'off' }, 503);
+        const nCode = 'c' + nMail.slice(1), sent = await count(nCode), today = (await db.prepare("SELECT COUNT(*) n FROM once WHERE kind='sent' AND expires>?").bind(now).first()).n;
+        await db.batch([db.prepare('INSERT INTO signups VALUES(?,?)').bind(nNet, now), db.prepare('DELETE FROM once WHERE expires<?').bind(now)]);
+        if (sent >= MAIL_HOUR || today >= MAIL_DAY) return json({ error: 'busy' }, 429);
+        await db.prepare('INSERT INTO signups VALUES(?,?)').bind(nCode, now).run();
+        if (k) {
+          const c = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0');
+          await db.batch([db.prepare("DELETE FROM once WHERE kind='reset' AND user=?").bind(k.user), db.prepare("INSERT INTO once(hash,user,kind,data,expires) VALUES(?,?,'reset',?,?)").bind(rnd(16), k.user, await hex(k.salt + c), now + RESET_MIN * 6e4), db.prepare("INSERT INTO once(hash,user,kind,expires) VALUES(?,'','sent',?)").bind(rnd(16), now + DAY)]);
+          const x = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: env.MAIL_FROM || 'Quill <quill@verticalguild.com>', to: [mail], reply_to: 'hello@verticalguild.com', subject: `${c} is your Quill code`,
+            text: `Your Quill code is ${c}\n\nType it in Quill to choose a new password. It works for ${RESET_MIN} minutes.\n\nIf you did not ask for this, you can ignore this email. Your password has not changed.\n\nQuill, by Vertical Guild`,
+            html: `<div style="font:16px/1.6 Arial,sans-serif;color:#2a1830;max-width:440px"><p>Your Quill code is</p><p style="font-size:34px;font-weight:bold;letter-spacing:6px;margin:8px 0">${c}</p><p>Type it in Quill to choose a new password. It works for ${RESET_MIN} minutes.</p><p style="color:#6d5d73">If you did not ask for this, you can ignore this email. Your password has not changed.</p><p>Quill, by Vertical Guild</p></div>` }) });
+          if (!x.ok) throw Error('email ' + x.status);
+        }
+        return json({ ok: true });
+      }
+      if (at === 'email/new') {
+        const name = String(b.name || '').replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, 24);
+        if (!name) return json({ error: 'name' }, 400);
+        if (k || await db.prepare('SELECT 1 x FROM users WHERE LOWER(email)=?').bind(mail).first()) { await miss(); return json({ error: 'taken' }, 409) }
+        if (await count(ip) >= NEW_PER_HOUR) return json({ error: 'busy' }, 429);
+        const id = 'p_' + rnd(12), salt = rnd(16);
+        await db.batch([db.prepare('INSERT INTO signups VALUES(?,?)').bind(ip, now),
+          db.prepare('INSERT INTO users(id,email,name,first,picture,joined,seen,country) VALUES(?,?,?,?,?,?,?,?)').bind(id, mail, name, name.split(' ')[0], '', now, now, r.cf?.country || ''),
+          db.prepare('INSERT INTO keys VALUES(?,?,?,?,?)').bind(id, mail, salt, await hex(salt + b.key), await hex(salt + word))]);
+        return json({ ...await view(db, await db.prepare('SELECT * FROM users WHERE id=?').bind(id).first(), env), word }, 200, await enter(id));
+      }
+      if (at === 'email/in') {
+        if (!k || await hex(k.salt + b.key) !== k.hash) { await miss(); return json({ error: 'wrong' }, 401) }
+        await db.prepare('UPDATE users SET seen=? WHERE id=?').bind(now, k.user).run();
+        return json(await view(db, await db.prepare('SELECT * FROM users WHERE id=?').bind(k.user).first(), env), 200, await enter(k.user));
+      }
+      // a new password needs the recovery code. Every old sign-in ends, and a new code is made
+      const w = String(b.word || '').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/(.{4})(?=.)/g, '$1-');
+      const six = String(b.word || '').replace(/\D/g, ''), sent = k && six.length === 6 && w.length === 7
+        && await db.prepare("UPDATE once SET tries=tries+1 WHERE kind='reset' AND user=? AND expires>? AND tries<5 RETURNING data").bind(k.user, now).first();
+      const good = k && (sent ? await hex(k.salt + six) === sent.data : w.length === 14 && await hex(k.salt + w) === k.rescue);
+      if (!good) { await miss(); return json({ error: 'wrong' }, 401) }
+      const salt = rnd(16);
+      await db.batch([db.prepare('UPDATE keys SET salt=?,hash=?,rescue=? WHERE user=?').bind(salt, await hex(salt + b.key), await hex(salt + word), k.user), db.prepare('DELETE FROM sessions WHERE user=?').bind(k.user), db.prepare("DELETE FROM once WHERE user=? AND kind='reset'").bind(k.user)]);
+      return json({ ...await view(db, await db.prepare('SELECT * FROM users WHERE id=?').bind(k.user).first(), env), word }, 200, await enter(k.user));
     }
 
     const sid = cookie(r, '__Host-quill'), hash = sid && await hex(sid);
@@ -171,12 +259,12 @@ export async function onRequest({ request: r, env, params }) {
       const c = await db.prepare('SELECT COUNT(*) n,AVG(conf0) a,AVG(conf1) b,SUM(conf0>=4) a4,SUM(conf1>=4) b4,SUM(conf1>conf0) up,AVG(conf1_at-conf0_at) gap FROM about WHERE conf0 IS NOT NULL AND conf1 IS NOT NULL').first();
       return json({ all, answered: an.n, fixed: an.fixed, groups: out, countries: { n: land.length, list: land.map(x => [x.v, cut(x.n)]) }, confidence: c.n < SMALL ? { n: c.n } : { ...c, gap: Math.round(c.gap / DAY) }, small: SMALL });
     }
-    if (at === 'delete' && post) { await db.batch([db.prepare('DELETE FROM feedback WHERE user=?').bind(u.id), db.prepare('DELETE FROM about WHERE user=?').bind(u.id), db.prepare('DELETE FROM sessions WHERE user=?').bind(u.id), db.prepare('DELETE FROM users WHERE id=?').bind(u.id)]); return json({ in: false }, 200, out) }
+    if (at === 'delete' && post) { await db.batch([db.prepare('DELETE FROM feedback WHERE user=?').bind(u.id), db.prepare('DELETE FROM about WHERE user=?').bind(u.id), db.prepare('DELETE FROM sessions WHERE user=?').bind(u.id), db.prepare('DELETE FROM keys WHERE user=?').bind(u.id), db.prepare('DELETE FROM once WHERE user=?').bind(u.id), db.prepare('DELETE FROM users WHERE id=?').bind(u.id)]); return json({ in: false }, 200, out) }
     if (at === 'visits' && !post) {
       if (!owner(u, env)) return json({ error: 'owner' }, 403);
       return json({ list: (await db.prepare('SELECT day,country,kind,n FROM visits WHERE day>=? ORDER BY day').bind(new Date(Date.now() - 90 * DAY).toISOString().slice(0, 10)).all()).results });
     }
-    if (at === 'backup' && !post) {          // a full copy for the owner. Sign-in sessions are left out on purpose
+    if (at === 'backup' && !post) {          // a full copy for the owner. Sign-in sessions and password keys are left out on purpose
       if (!owner(u, env)) return json({ error: 'owner' }, 403);
       const o = { made: new Date().toISOString(), tables: {} };
       for (const t of ['users', 'about', 'feedback', 'visits']) o.tables[t] = (await db.prepare(`SELECT * FROM ${t}`).all()).results;
