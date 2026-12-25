@@ -12,7 +12,7 @@
 Yes. Quill is free to use, and you do not need to sign up. Open it in your browser and start.
 
 ### Does Quill work without the internet?
-Yes. Open Quill once online and download the speaking engine (22 MB). After that, speaking feedback, lessons and essay practice work offline. Extra grammar marking (about 95 MB) and the sound coach (122 MB) are optional downloads that also work offline.
+Yes. Open Quill once online and download the speaking engine (22 MB). After that, speaking feedback, lessons and essay practice work offline. Extra grammar marking (about 95 MB) is an optional download that also works offline.
 
 ### How does Quill check my IELTS speaking?
 You answer a question out loud. Quill turns your speech into text on your device and checks fluency, vocabulary, grammar and pronunciation, the four public IELTS speaking criteria. Then it shows what to fix first.
