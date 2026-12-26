@@ -35,7 +35,7 @@
   function state(s){d.dataset.state=s;$('film-x').textContent=s==='idle'?'Close':'Skip video'}
   function open(){clearTimeout(timer);state('idle');say('');v.muted=false;r.value=0;r.style.setProperty('--p','0%');d.showModal()}
   function play(){
-    if(!v.src)v.src=big?'video/film-1080.mp4?v=2':'video/film-720.mp4?v=2';
+    if(!v.src)v.src=big?'video/film-1080.mp4?v=3':'video/film-720.mp4?v=3';
     clearTimeout(timer);state('on');say('');d.classList.add('wait');
     var p=v.play();if(p)p.catch(function(e){if(e.name!=='AbortError')fail()});
     $('film-p').focus({preventScroll:true});
