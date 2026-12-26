@@ -262,3 +262,12 @@ Change made by Quill: the two model files are split into parts so our site can s
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+
+Bigger listening engine (b1-0.bin to b1-9.bin)
+Parakeet TDT-CTC 110M by NVIDIA and Suno, CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+ONNX export by OpenVoiceOS. Changed by Quill: only the CTC part is kept, and its weights are stored in 4 bits.
+
+Word list (words-1.bin)
+From wordfreq by Robyn Speer, data under CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/
+Changed by Quill: the 50,000 most used English words, in order, without numbers. This list is shared under the same licence.
