@@ -34,6 +34,8 @@ const TABLES = [
   `CREATE INDEX IF NOT EXISTS members_class ON members(class)`,
   // money in: every sale and every class payment is one line
   `CREATE TABLE IF NOT EXISTS sales(id TEXT PRIMARY KEY,at INTEGER,kind TEXT,amount INTEGER,ref TEXT)`,
+  // live talks with Olive: how many today, for everyone and per device. No name, and old days are removed
+  `CREATE TABLE IF NOT EXISTS live(day TEXT,who TEXT,n INTEGER,PRIMARY KEY(day,who))`,
   `CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v TEXT)`];
 // The Exam Pass. Off until the owner turns it on in the codes page. While it is off, everyone has everything
 const SHOP = { on: 0, free: 2, price: 1500, days: 30, plus: 4000, early: 30, since: 0, goal: 300, back: 20, over: 15, wa: '', pay: '' };
@@ -56,6 +58,9 @@ const ASK = {
   age: ['18-24', '25-34', '35-44', '45+', 'no'], gender: ['woman', 'man', 'other', 'no'], place: ['city', 'town', 'village', 'no'],
   job: ['student', 'working', 'looking', 'home', 'other', 'no'], goal: ['study', 'work', 'move', 'local', 'other', 'no'], coaching: ['yes', 'hard', 'couldnt', 'unneeded', 'no'] };
 const FB = ['broken', 'confusing', 'idea', 'like'], FB_HOUR = 20, FB_DAY = 500, VISITS_HOUR = 300;   // feedback limits: per network per hour, and for everyone per day
+// Live Olive. ElevenLabs lets her answer only on Quill's own addresses and has its own daily limit, so no key is needed here. If ELEVENLABS_KEY is set in Cloudflare, one-time tickets are used instead.
+// To switch her off: the setting olive = 0. Talks per day: for everyone, and per device. Per network per hour
+const OLIVE = 'agent_5401mard3vjefjev45z1h31mgtva', LIVE_DAY = 60, LIVE_ME = 2, LIVE_NET = 12;
 const SMALL = 5;                             // groups smaller than this are never shown as a number
 let made = null, keys = null, keysAt = 0;
 const json = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...h } });
@@ -233,6 +238,22 @@ export async function onRequest({ request: r, env, params }) {
       await db.batch([db.prepare('INSERT INTO signups VALUES(?,?)').bind(net, now),
         db.prepare('INSERT INTO feedback(id,at,kind,message,email,user,screen,version,device,error) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(b.id, now, b.kind, msg, email, u && email && email.toLowerCase() === String(u.email).toLowerCase() ? u.id : null, s(b.screen, 20), s(b.version, 20), s(b.device, 120), s(b.error, 200))]);
       return json({ ok: true });
+    }
+    if (at === 'olive') {                    // a ticket for one live talk. The key itself never leaves the server
+      const day = new Date().toISOString().slice(0, 10), b = post ? await r.json().catch(() => ({})) : { d: url.searchParams.get('d') }, d = String(b.d || '');
+      if (!/^[\w-]{8,40}$/.test(d) || (await db.prepare("SELECT v FROM settings WHERE k='olive'").first())?.v === '0') return json({ on: false }, post ? 503 : 200);
+      const me = 'd' + (await hex('olive' + d)).slice(0, 24), n = Object.fromEntries((await db.prepare("SELECT who,n FROM live WHERE day=? AND who IN('all',?)").bind(day, me).all()).results.map(x => [x.who, x.n]));
+      const left = Math.max(0, Math.min(LIVE_ME - (n[me] || 0), LIVE_DAY - (n.all || 0)));
+      if (!post) return json({ on: true, left });
+      if (!left) return json({ error: 'limit' }, 429);
+      const net = 'l' + (await hex('quill' + (r.headers.get('cf-connecting-ip') || ''))).slice(0, 24), now = Date.now();
+      await db.prepare('DELETE FROM signups WHERE at<?').bind(now - 36e5).run();
+      if ((await db.prepare('SELECT COUNT(*) n FROM signups WHERE net=?').bind(net).first()).n >= LIVE_NET) return json({ error: 'busy' }, 429);
+      const x = env.ELEVENLABS_KEY && await fetch('https://api.elevenlabs.io/v1/convai/conversation/get-signed-url?agent_id=' + OLIVE, { headers: { 'xi-api-key': env.ELEVENLABS_KEY } }).catch(() => null), j = !env.ELEVENLABS_KEY ? { signed_url: 'wss://api.elevenlabs.io/v1/convai/conversation?agent_id=' + OLIVE } : x?.ok ? await x.json().catch(() => ({})) : {};
+      if (!/^wss:\/\/[\w.-]+\.elevenlabs\.io\//.test(j.signed_url || '')) return json({ error: 'olive' }, 502);
+      const add = 'INSERT INTO live VALUES(?,?,1) ON CONFLICT(day,who) DO UPDATE SET n=n+1';
+      await db.batch([db.prepare('INSERT INTO signups VALUES(?,?)').bind(net, now), db.prepare(add).bind(day, 'all'), db.prepare(add).bind(day, me), db.prepare('DELETE FROM live WHERE day<?').bind(day)]);
+      return json({ url: j.signed_url, left: left - 1 });
     }
     if (!u) return json({ in: false }, at === 'me' ? 200 : 401);
     if (at === 'feedback') {
