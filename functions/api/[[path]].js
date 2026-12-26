@@ -34,9 +34,9 @@ const TABLES = [
   `CREATE INDEX IF NOT EXISTS members_class ON members(class)`,
   // money in: every sale and every class payment is one line
   `CREATE TABLE IF NOT EXISTS sales(id TEXT PRIMARY KEY,at INTEGER,kind TEXT,amount INTEGER,ref TEXT)`,
+  `CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v TEXT)`,
   // live talks with Olive: how many today, for everyone and per device. No name, and old days are removed
-  `CREATE TABLE IF NOT EXISTS live(day TEXT,who TEXT,n INTEGER,PRIMARY KEY(day,who))`,
-  `CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v TEXT)`];
+  `CREATE TABLE IF NOT EXISTS live(day TEXT,who TEXT,n INTEGER,PRIMARY KEY(day,who))`];
 // The Exam Pass. Off until the owner turns it on in the codes page. While it is off, everyone has everything
 const SHOP = { on: 0, free: 2, price: 1500, days: 30, plus: 4000, early: 30, since: 0, goal: 300, back: 20, over: 15, wa: '', pay: '' };
 const shopOf = async db => { const o = { ...SHOP }; for (const x of (await db.prepare('SELECT k,v FROM settings').all()).results) if (x.k in SHOP) o[x.k] = typeof SHOP[x.k] === 'number' ? +x.v : x.v; return o };
@@ -107,8 +107,8 @@ export async function onRequest({ request: r, env, params }) {
   try {
     // small requests only, so nobody can keep the server busy with huge ones
     if (post && +(r.headers.get('content-length') || 0) > 2e4) return json({ error: 'big' }, 413);
-    // the last table tells us that all of them exist. They are created once, on the very first request
-    await (made ||= db.prepare('SELECT 1 FROM settings LIMIT 1').first().catch(() => db.batch(TABLES.map(t => db.prepare(t)))).catch(e => { made = null; throw e }));
+    // the last table tells us that all of them exist. A new table goes at the end of the list, and its name goes here
+    await (made ||= db.prepare('SELECT 1 FROM live LIMIT 1').first().catch(() => db.batch(TABLES.map(t => db.prepare(t)))).catch(e => { made = null; throw e }));
 
     if (at === 'health') { await db.prepare('SELECT COUNT(*) n FROM sessions WHERE expires<0').first(); return json({ ok: true }) }
     if (at === 'visit' && post) {            // no name, no id: only adds one to today's count
