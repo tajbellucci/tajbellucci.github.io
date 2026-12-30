@@ -20,6 +20,9 @@ You answer a question out loud. Quill turns your speech into text on your device
 ### Does Quill give an official IELTS score?
 No. Quill gives practice feedback, not an official band score. Only an official IELTS test centre can give you a real score.
 
+### How does Quill use AI?
+When you press the button, Quill can give AI feedback on your essay, your Task 1 report or the written words of your speaking answers, and advice on what to do next for your overall band. It can also show model answers written by AI. It asks before sending anything, and your voice is not sent for this. The AI can be wrong, and it gives no official score.
+
 ### What happens to my voice recording?
 It is scored on your own device and then deleted. Quill does not upload or keep your voice.
 
