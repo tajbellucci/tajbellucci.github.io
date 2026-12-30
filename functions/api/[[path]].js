@@ -58,6 +58,8 @@ const TRY_NET = 40, TRY_MAIL = 10;           // password tries per hour: per net
 const ASK = {
   age: ['18-24', '25-34', '35-44', '45+', 'no'], gender: ['woman', 'man', 'other', 'no'], place: ['city', 'town', 'village', 'no'],
   job: ['student', 'working', 'looking', 'home', 'other', 'no'], goal: ['study', 'work', 'move', 'local', 'other', 'no'], coaching: ['yes', 'hard', 'couldnt', 'unneeded', 'no'] };
+const START = { aim: ['start', 'overall', 'skill', 'one'], lv: ['1', '2', '3'], exp: ['new', 'practice', 'took'], weak: ['Listening', 'Reading', 'Writing', 'Speaking'],
+  focus: ['Listening', 'Reading', 'Writing', 'Speaking', 'ideas', 'intro', 'body', 'words', 'task1', 'gram', 'p1', 'p2', 'p3', 'tf', 'head', 'lis'], band: ['5', '5.5', '6', '6.5', '7', '7.5', '8', '8.5'], time: ['10', '20', '30', '60'], track: ['academic', 'general'], when: ['none', 'two weeks', 'two months', 'later'] }, START_HOUR = 100;
 const FB = ['broken', 'confusing', 'idea', 'like'], FB_HOUR = 20, FB_DAY = 500, VISITS_HOUR = 300;   // feedback limits: per network per hour, and for everyone per day
 // Live Olive. ElevenLabs lets her answer only on Quill's own addresses and has its own daily limit, so no key is needed here. If ELEVENLABS_KEY is set in Cloudflare, one-time tickets are used instead.
 // To switch her off: the setting olive = 0. Talks per day: for everyone, and per device. Per network per hour
@@ -199,6 +201,17 @@ export async function onRequest({ request: r, env, params }) {
       const more = [...(b.month ? [add('month', day, '')] : []), ...(okDay(b.week2, 14) && Date.parse(day) - Date.parse(b.week2) >= 7 * DAY ? [add('week2', b.week2, '')] : []),
         ...(y && okDay(y.d, 60) ? ['day', ...['speak', 'write', 'lesson', 'test'].filter(k => y[k] === true), ...(+y.n > 0 ? ['checked'] : []), ...(+y.n > SHOP.free ? ['over'] : [])].map(k => add('u_' + k, y.d, '')) : [])];
       await db.batch([db.prepare('DELETE FROM signups WHERE at<?').bind(Date.now() - 36e5), db.prepare('INSERT INTO signups VALUES(?,?)').bind(net, Date.now()), add(b.old ? 'back' : 'new'), ...(b.app ? [add('app')] : []), ...more]);
+      return json({ ok: true });
+    }
+
+    if (at === 'start' && post) {            // the setup answers, only as totals: no name, no id, no country
+      if (r.headers.get('origin') !== url.origin) return json({ error: 'origin' }, 403);
+      const b = await r.json().catch(() => ({})), day = new Date().toISOString().slice(0, 10), net = 'p' + (await hex('quill' + day + (r.headers.get('cf-connecting-ip') || ''))).slice(0, 24);
+      if ((await db.prepare('SELECT COUNT(*) n FROM signups WHERE net=?').bind(net).first()).n >= START_HOUR) return json({ ok: false }, 429);
+      const l = Object.keys(START).filter(k => START[k].includes(String(b[k] ?? ''))).map(k => [k, String(b[k])]);
+      if (!l.some(x => x[0] === 'aim')) return json({ error: 'answers' }, 400);
+      const add = k => db.prepare("INSERT INTO visits VALUES(?,'',?,1) ON CONFLICT(day,country,kind) DO UPDATE SET n=n+1").bind(day, k);
+      await db.batch([db.prepare('DELETE FROM signups WHERE at<?').bind(Date.now() - 36e5), db.prepare('INSERT INTO signups VALUES(?,?)').bind(net, Date.now()), add('p_all'), ...l.map(([k, v]) => add(`p_${k}:${v}`))]);
       return json({ ok: true });
     }
 
