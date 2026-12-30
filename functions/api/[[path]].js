@@ -37,20 +37,28 @@ const TABLES = [
   `CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v TEXT)`,
   // live talks with Olive: how many today, for everyone and per device. No name, and old days are removed
   `CREATE TABLE IF NOT EXISTS live(day TEXT,who TEXT,n INTEGER,PRIMARY KEY(day,who))`,
-  `CREATE TABLE IF NOT EXISTS essays(id INTEGER PRIMARY KEY AUTOINCREMENT,k TEXT,q TEXT,text TEXT,extra TEXT,made INTEGER,bad TEXT DEFAULT '')`];
+  `CREATE TABLE IF NOT EXISTS essays(id INTEGER PRIMARY KEY AUTOINCREMENT,k TEXT,q TEXT,text TEXT,extra TEXT,made INTEGER,bad TEXT DEFAULT '')`,
+  // a live talk that a pass paid for: which pass, and when. No words and no sound
+  `CREATE TABLE IF NOT EXISTS passtalks(code TEXT,at INTEGER)`];
 // The Exam Pass. Off until the owner turns it on in the codes page. While it is off, everyone has everything
-const SHOP = { on: 0, free: 2, price: 1500, days: 30, plus: 4000, early: 30, since: 0, goal: 300, back: 20, over: 15, wa: '', pay: '' };
+// live, wlive: talks with live Olive in a 30-day and a 7-day pass. Each one costs real money, so they are counted
+const SHOP = { on: 0, free: 2, price: 1500, days: 30, live: 2, week: 500, wdays: 7, wlive: 1, plus: 4000, early: 7, since: 0, goal: 300, back: 20, over: 15, wa: '', pay: '' };
 const shopOf = async db => { const o = { ...SHOP }; for (const x of (await db.prepare('SELECT k,v FROM settings').all()).results) if (x.k in SHOP) o[x.k] = typeof SHOP[x.k] === 'number' ? +x.v : x.v; return o };
 const word31 = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('');
 const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u0009\u000b-\u001f<>]/g, ' ').trim().slice(0, n);
 const REDEEM_TRIES = 15;                     // wrong codes per account per hour
+// the passes of this person that still have a live talk in them, the one that ends first comes first
+async function talksOf(db, id, set) {
+  const l = (await db.prepare('SELECT p.code,p.kind,p.until,(SELECT COUNT(*) FROM passtalks t WHERE t.code=p.code) n FROM passes p WHERE p.user=? AND p.void=0 AND p.until>? ORDER BY p.until').bind(id, Date.now()).all()).results.map(x => ({ code: x.code, left: Math.max(0, (x.kind === 'week' ? set.wlive : set.live) - x.n) }));
+  return { left: l.reduce((a, x) => a + x.left, 0), code: l.find(x => x.left)?.code };
+}
 async function passOf(db, id, joined) {
   const [a, b, c] = await Promise.all([
     db.prepare('SELECT kind,until,expert FROM passes WHERE user=? AND void=0 ORDER BY until DESC').bind(id).all(),
     db.prepare('SELECT m.share,c.name,c.until,c.void FROM members m JOIN classes c ON c.id=m.class WHERE m.user=?').bind(id).first(),
     db.prepare('SELECT COUNT(*) n,MAX(CASE WHEN void=0 THEN until END) until FROM classes WHERE teacher=?').bind(id).first()]);
   const l = a.results, plus = l.find(x => x.kind === 'plus' && x.until > Date.now());
-  return { until: Math.max(l[0]?.until || 0, b && !b.void ? b.until : 0, c.until || 0), plus: plus ? (plus.expert ? 'done' : 'open') : '', joined, cls: b ? { name: b.name, until: b.void ? 0 : b.until, share: !!b.share } : null, teach: c.n };
+  return { until: Math.max(l[0]?.until || 0, b && !b.void ? b.until : 0, c.until || 0), plus: plus ? (plus.expert ? 'done' : 'open') : '', joined, cls: b ? { name: b.name, until: b.void ? 0 : b.until, share: !!b.share } : null, teach: c.n, live: l.length ? (await talksOf(db, id, await shopOf(db))).left : 0 };
 }
 const HOME = 'https://quill.verticalguild.com', APP = 'https://app.quill.verticalguild.com';
 const MAIL_DAY = 90, MAIL_HOUR = 3, RESET_MIN = 15;      // the free email plan allows 100 a day
@@ -188,7 +196,7 @@ export async function onRequest({ request: r, env, params }) {
     // small requests only, so nobody can keep the server busy with huge ones
     if (post && +(r.headers.get('content-length') || 0) > 2e4) return json({ error: 'big' }, 413);
     // the last table tells us that all of them exist. A new table goes at the end of the list, and its name goes here
-    await (made ||= db.prepare('SELECT 1 FROM essays LIMIT 1').first().catch(() => db.batch(TABLES.map(t => db.prepare(t)))).catch(e => { made = null; throw e }));
+    await (made ||= db.prepare('SELECT 1 FROM passtalks LIMIT 1').first().catch(() => db.batch(TABLES.map(t => db.prepare(t)))).catch(e => { made = null; throw e }));
 
     if (at === 'health') { await db.prepare('SELECT COUNT(*) n FROM sessions WHERE expires<0').first(); return json({ ok: true }) }
     if (at === 'visit' && post) {            // no name, no id: only adds one to today's count
@@ -334,7 +342,12 @@ export async function onRequest({ request: r, env, params }) {
       const day = new Date().toISOString().slice(0, 10), b = post ? await r.json().catch(() => ({})) : { d: url.searchParams.get('d') }, d = String(b.d || '');
       if (!/^[\w-]{8,40}$/.test(d) || (await db.prepare("SELECT v FROM settings WHERE k='olive'").first())?.v === '0') return json({ on: false }, post ? 503 : 200);
       const me = 'd' + (await hex('olive' + d)).slice(0, 24), n = Object.fromEntries((await db.prepare("SELECT who,n FROM live WHERE day=? AND who IN('all',?)").bind(day, me).all()).results.map(x => [x.who, x.n]));
-      const left = Math.max(0, Math.min(LIVE_ME - (n[me] || 0), LIVE_DAY - (n.all || 0)));
+      let left = Math.max(0, Math.min(LIVE_ME - (n[me] || 0), LIVE_DAY - (n.all || 0))), code = '';
+      const set = await shopOf(db);
+      if (set.on) {                          // the pass is on: a live talk needs a pass with a talk left. Recorded Olive stays open for everyone
+        const sid = cookie(r, '__Host-quill'), u = sid && await db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user WHERE s.hash=? AND s.expires>?').bind(await hex(sid), Date.now()).first();
+        if (!u || !owner(u, env)) { const t = u ? await talksOf(db, u.id, set) : { left: 0 }; left = Math.min(left, t.left); code = t.code || '' }
+      }
       if (!post) return json({ on: true, left });
       if (!left) return json({ error: 'limit' }, 429);
       const net = 'l' + (await hex('quill' + (r.headers.get('cf-connecting-ip') || ''))).slice(0, 24), now = Date.now();
@@ -343,7 +356,7 @@ export async function onRequest({ request: r, env, params }) {
       const x = env.ELEVENLABS_KEY && await fetch('https://api.elevenlabs.io/v1/convai/conversation/get-signed-url?agent_id=' + OLIVE, { headers: { 'xi-api-key': env.ELEVENLABS_KEY } }).catch(() => null), j = !env.ELEVENLABS_KEY ? { signed_url: 'wss://api.elevenlabs.io/v1/convai/conversation?agent_id=' + OLIVE } : x?.ok ? await x.json().catch(() => ({})) : {};
       if (!/^wss:\/\/[\w.-]+\.elevenlabs\.io\//.test(j.signed_url || '')) return json({ error: 'olive' }, 502);
       const add = 'INSERT INTO live VALUES(?,?,1) ON CONFLICT(day,who) DO UPDATE SET n=n+1';
-      await db.batch([db.prepare('INSERT INTO signups VALUES(?,?)').bind(net, now), db.prepare(add).bind(day, 'all'), db.prepare(add).bind(day, me), db.prepare('DELETE FROM live WHERE day<?').bind(day)]);
+      await db.batch([db.prepare('INSERT INTO signups VALUES(?,?)').bind(net, now), db.prepare(add).bind(day, 'all'), db.prepare(add).bind(day, me), db.prepare('DELETE FROM live WHERE day<?').bind(day), ...(code ? [db.prepare('INSERT INTO passtalks VALUES(?,?)').bind(code, now)] : [])]);
       return json({ url: j.signed_url, left: left - 1 });
     }
     if (at === 'essay' && post) {            // one model answer this student has not read. Nothing they typed is sent here
@@ -510,14 +523,14 @@ export async function onRequest({ request: r, env, params }) {
         return json({ set, codes: codes.results.map(({ user, ...x }) => x), classes: classes.results.map(({ teacher, ...x }) => x), sales: sales.results });
       }
       if (at === 'shop/set' && post) {
-        const o = await shopOf(db), n = { ...o, on: b.on ? 1 : 0, free: int(b.free, 0, 50), price: int(b.price, 0, 1e6), days: int(b.days, 1, 400), plus: int(b.plus, 0, 1e6), early: int(b.early, 0, 400), goal: int(b.goal ?? o.goal, 1, 1e6), back: int(b.back ?? o.back, 1, 100), over: int(b.over ?? o.over, 1, 100), wa: String(b.wa ?? '').replace(/\D/g, '').slice(0, 15), pay: clean(b.pay, 400) };
+        const o = await shopOf(db), n = { ...o, on: b.on ? 1 : 0, free: int(b.free, 0, 50), price: int(b.price, 0, 1e6), days: int(b.days, 1, 400), week: int(b.week ?? o.week, 0, 1e6), wdays: int(b.wdays ?? o.wdays, 1, 60), live: int(b.live ?? o.live, 0, 20), wlive: int(b.wlive ?? o.wlive, 0, 20), plus: int(b.plus, 0, 1e6), early: int(b.early, 0, 400), goal: int(b.goal ?? o.goal, 1, 1e6), back: int(b.back ?? o.back, 1, 100), over: int(b.over ?? o.over, 1, 100), wa: String(b.wa ?? '').replace(/\D/g, '').slice(0, 15), pay: clean(b.pay, 400) };
         if (n.on && (n.wa.length < 10 || n.pay.length < 5)) return json({ error: 'pay' }, 400);      // nobody should meet a price without a way to pay
         if (n.on && !o.since) n.since = now;
         await db.batch(Object.entries(n).map(([k, v]) => db.prepare('INSERT INTO settings VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, String(v))));
         return json({ set: n });
       }
       if (at === 'shop/make' && post) {
-        const kind = b.kind === 'plus' ? 'plus' : 'pass', n = int(b.n, 1, 50), days = int(b.days, 1, 400), amount = int(b.amount, 0, 1e6), note = clean(b.note, 80), codes = Array.from({ length: n }, () => word31(10));
+        const kind = ['plus', 'week'].includes(b.kind) ? b.kind : 'pass', n = int(b.n, 1, 50), days = int(b.days, 1, 400), amount = int(b.amount, 0, 1e6), note = clean(b.note, 80), codes = Array.from({ length: n }, () => word31(10));
         await db.batch(codes.flatMap(c => [db.prepare('INSERT INTO passes(code,kind,days,amount,note,made) VALUES(?,?,?,?,?,?)').bind(c, kind, days, amount, note, now), ...sale(kind, amount, c)]));
         return json({ codes });
       }
@@ -579,7 +592,7 @@ export async function onRequest({ request: r, env, params }) {
     if (at === 'backup' && !post) {          // a full copy for the owner. Sign-in sessions and password keys are left out on purpose
       if (!owner(u, env)) return json({ error: 'owner' }, 403);
       const o = { made: new Date().toISOString(), tables: {} };
-      for (const t of ['users', 'about', 'feedback', 'visits', 'passes', 'classes', 'members', 'sales', 'settings']) o.tables[t] = (await db.prepare(`SELECT * FROM ${t}`).all()).results;
+      for (const t of ['users', 'about', 'feedback', 'visits', 'passes', 'classes', 'members', 'sales', 'settings', 'passtalks']) o.tables[t] = (await db.prepare(`SELECT * FROM ${t}`).all()).results;
       return json(o);
     }
     if (at === 'people' && !post) {

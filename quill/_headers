@@ -13,5 +13,7 @@
   X-Robots-Tag: noindex
 /admin*
   X-Robots-Tag: noindex
+/demo*
+  X-Robots-Tag: noindex
 /teach*
   X-Robots-Tag: noindex
